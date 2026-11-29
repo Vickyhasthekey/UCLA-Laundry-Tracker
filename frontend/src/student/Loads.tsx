@@ -1,5 +1,5 @@
 // Timer screen and the My loads tab. Timers live in this browser only.
-import { S, now, go, back, sheet } from '../store';
+import { S, UI, now, go, back, sheet } from '../store';
 import { Btn, I, IconBtn, Toggle } from '../components/ui';
 import { byId, clock, heatShort, mName, mmss, room, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
@@ -12,7 +12,7 @@ export function Timer({ loadId }: { loadId: string }) {
   const m = L && byId(L.machineId);
   if (!L || !m) return (
     <Screen>
-      <div className="topbar"><div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">My loads</span></div></div>
+      <div className="topbar"><div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{UI.surface === 'web' ? 'Back' : 'My loads'}</span></div></div>
       <div className="px mt24"><div className="empty">This timer has ended. Your load is in My loads history.</div></div>
     </Screen>
   );
@@ -35,7 +35,7 @@ export function Timer({ loadId }: { loadId: string }) {
   return (
     <Screen pb={330} overlay={tray}>
       <div className="topbar">
-        <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">My loads</span></div>
+        <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{UI.surface === 'web' ? 'Back' : 'My loads'}</span></div>
         <IconBtn icon="pin" label={`Open ${mName(m)}`} onClick={() => go('machine', { id: m.id })} />
       </div>
       <div className="px24 mt16"><b className="t20">{mName(m)}</b><p className="muted m0">{settingText(L.kind, L.setting)} · {room(m.room).name}</p></div>

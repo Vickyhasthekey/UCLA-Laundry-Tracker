@@ -4,6 +4,7 @@
 //   #admin          staff site
 //   /m/:code        QR sticker for one machine (add ?r=1 to open the report form)
 //   /:room          QR sticker for a room, e.g. /hedrick
+//   ?solo           just the app: no demo bar, phone frame or guide (works with any of the above)
 import { useEffect, useLayoutEffect } from 'react';
 import { S, UI, emit, now, resetAll, banner, useStore, toast } from './store';
 import { I } from './components/ui';
@@ -55,15 +56,17 @@ function route() {
   UI.sheet = null; UI.pop = null; UI.modal = null; emit();
 }
 
+const SOLO = new URLSearchParams(location.search).has('solo');
+
 function fit() {
-  const s = innerWidth <= 600 ? 1 : Math.max(0.62, Math.min(1, (innerHeight - 120) / 852));
+  const s = SOLO || innerWidth <= 600 ? 1 : Math.max(0.62, Math.min(1, (innerHeight - 120) / 852));
   document.documentElement.style.setProperty('--scale', s.toFixed(3));
   const hb = document.querySelector<HTMLElement>('.pbar'); if (hb) document.documentElement.style.setProperty('--hdr', hb.offsetHeight + 'px');
 }
 
 const GUIDE: Record<'app' | 'web', string[]> = {
   app: ['Pick a home room, then tap a green washer or dryer.', 'Turn the dial (or tap a setting) and tap Start. The timer runs live.', 'Tap “Finish my loads” up top to skip ahead, then answer “How dry?”.', 'Report a problem on any machine, open Admin, and mark it fixed. The alert lands back here.', 'Tap Clothes tips (AI) on a free machine for settings that worked here.'],
-  web: ['This is the page a QR sticker in the laundry room opens. No install.', 'Tap a machine to see its page. Reporting works here too.', 'Start and alerts point people to the app.'],
+  web: ['This is the page a QR sticker in the laundry room opens. No install.', 'Tap a machine to see its page. Reporting and Start work here too.', 'Alerts point people to the app.'],
 };
 function Guide({ sf }: { sf: 'app' | 'web' }) {
   const live = UI.live;
@@ -96,6 +99,9 @@ export default function App() {
   useLayoutEffect(fit);
 
   const sf = UI.surface, running = S.loads.filter(l => !l.done).length;
+  if (SOLO) return sf === 'admin' ? <Admin /> : (
+    <main className="solo"><div className={'phone' + (sf === 'web' ? ' web' : '')}>{sf === 'web' ? <WebPhone /> : <AppPhone />}</div></main>
+  );
   const views: [Surface, string, string][] = [['app', 'phone', 'Student app'], ['web', 'globe', 'QR website'], ['admin', 'monitor', 'Admin']];
   return (
     <>

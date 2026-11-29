@@ -72,11 +72,11 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   useEffect(() => { if (live) refreshMachine(id); }, [id, live]);
   if (!m) return <Screen><div className="topbar"><IconBtn icon="chevron-left" label="Back" onClick={back} /></div><p className="px24">This machine isn’t here anymore.</p></Screen>;
   const [lead, rest] = sentence(m), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
-  const doneLoad = !web ? S.loads.find(l => l.machineId === id && l.done) : undefined;
+  const doneLoad = S.loads.find(l => l.machineId === id && l.done);
   const [main, circ] = handParts(m.kind, best), total = m.rows.reduce((t, r) => t + r.d, 0);
   const notify = () => web ? sheet('getApp') : A.toggleWatch(m);
   const acts: ReactNode[] = [];
-  if (m.status === 'inuse' && m.mine) acts.push(<Btn key="timer" icon="timer" onClick={() => { UI.app.tab = 'loads'; UI.app.stack = [{ screen: 'timer', loadId: m.mine || undefined, k: Date.now() }]; emit(); }}>Open your timer</Btn>);
+  if (m.status === 'inuse' && m.mine) acts.push(<Btn key="timer" icon="timer" onClick={() => { if (web) { go('timer', { loadId: m.mine || undefined }); return; } UI.app.tab = 'loads'; UI.app.stack = [{ screen: 'timer', loadId: m.mine || undefined, k: Date.now() }]; emit(); }}>Open your timer</Btn>);
   else if (m.status === 'inuse') {
     acts.push(<Btn key="notify" kind={watching ? 'black' : 'grey'} icon="bell" onClick={notify}>{watching ? 'We’ll ping you' : 'Notify me'}</Btn>);
     acts.push(<Btn key="find" icon="search" onClick={() => findFree(m)}>Find a free {m.kind}</Btn>);

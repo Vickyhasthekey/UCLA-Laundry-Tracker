@@ -137,7 +137,7 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         {!isHome ? <div className="sethome"><Btn kind="grey" icon="home" small onClick={() => { if (web) { S.webHome = rid; toast('Saved in this browser'); } else A.setHome(rid); }}>Set as home</Btn></div> : null}
       </div>
       <YourLoad />
-      {S.load ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
+      {S.load && view === 'grid' ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
       <div className="px mt16"><button type="button" className="linkrow dark" onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button></div>
     </Screen>
   );

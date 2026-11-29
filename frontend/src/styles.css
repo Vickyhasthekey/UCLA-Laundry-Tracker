@@ -385,6 +385,12 @@ blockquote{margin:14px 0 0;padding:12px 16px;border-left:3px solid var(--ink);ba
 .err{color:#B9472C;font-size:14px;margin:0}
 .atoast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;width:max-content;max-width:90vw;padding:12px 18px;border-radius:20px;background:#111;color:#fff;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:fade .2s}
 
+/* ?solo: just the app, full height, no frame */
+.solo{display:flex;justify-content:center;height:100dvh;background:#000}
+.solo .phone{width:100%;max-width:430px;height:100%;border-radius:0;box-shadow:none;transform:none}
+.solo .sbar,.solo .webchrome{display:none}.solo .scroll,.solo .phone.web .scroll{padding-top:8px}
+.solo .lk-date{margin-top:44px}.solo .banner{top:10px}
+
 @media (max-width:1040px){.guide{display:none}}
 @media (max-width:900px){
   .admin{grid-template-columns:1fr}

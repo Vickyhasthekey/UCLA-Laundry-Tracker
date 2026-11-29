@@ -1,6 +1,6 @@
 // Everything a student or staff member can do. For machines from the API (m.live) the
 // student actions also go to the server through lib/live.ts; the staff site stays local.
-import { S, UI, emit, now, toast, sheet } from '../store';
+import { S, UI, emit, now, toast } from '../store';
 import { BASE_MIN, BROKEN, emptyRows } from '../data/sample';
 import { byId, lower, mName, room, shortSetting } from './machines';
 import { live } from './live';
@@ -17,7 +17,6 @@ export function togglePref(k: 'cycleDone' | 'fixed') { S.prefs[k] = !S.prefs[k];
 
 // ---------- timers ----------
 export async function startLoad(m: Machine, setting: Setting) {
-  if (UI.surface === 'web') { sheet('getApp'); return; }
   let id = 'L' + now(), t = now();
   let endsAt = t + (BASE_MIN[m.kind] + (m.kind === 'dryer' ? setting.extra : setting.extra * 6)) * M;
   if (m.live) {
@@ -29,7 +28,11 @@ export async function startLoad(m: Machine, setting: Setting) {
   S.loads.unshift(load);
   Object.assign(m, { status: 'inuse', mine: load.id, startedAt: t, endsAt, updatedAt: t });
   if (S.load) S.lastLoad = { ...S.load };
-  UI.app.tab = 'loads'; UI.app.stack = [{ screen: 'timer', loadId: load.id, k: Date.now() }]; UI.sheet = null; UI.pop = null;
+  const timer = { screen: 'timer' as const, loadId: load.id, k: Date.now() };
+  // On the QR website the timer opens on top of the machine page, so Back returns to it.
+  if (UI.surface === 'web') UI.web.stack.push(timer);
+  else { UI.app.tab = 'loads'; UI.app.stack = [timer]; }
+  UI.sheet = null; UI.pop = null;
   toast(`Timer started on ${mName(m)}`);
 }
 export function addTime(load: Load, min = 9) {
@@ -43,12 +46,16 @@ export function cancelLoad(load: Load) {
   S.loads = S.loads.filter(l => l !== load);
   const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { status: 'free', mine: null, endsAt: null, updatedAt: now() });
   if (m?.live) live.updateLoad(load.id, { cancel: true }).then(err => { if (err) toast(err); });
-  UI.sheet = null; UI.app.tab = 'loads'; UI.app.stack = []; toast('Timer cancelled');
+  UI.sheet = null;
+  if (UI.surface === 'web') UI.web.stack = UI.web.stack.filter(s => s.loadId !== load.id);
+  else { UI.app.tab = 'loads'; UI.app.stack = []; }
+  toast('Timer cancelled');
 }
 export function finishLoad(load: Load) {
   load.done = true; load.doneAt = now(); load.endsAt = Math.min(load.endsAt, now());
   const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { status: 'free', mine: null, endsAt: null, updatedAt: now() });
-  if (load.ping) UI.lock = { loadId: load.id };
+  // The QR website has no lock screen: say it on the page instead.
+  if (load.ping) { if (UI.surface === 'web') toast(`${m ? mName(m) : 'Your load'} is done`); else UI.lock = { loadId: load.id }; }
 }
 export function finishAll() { const run = S.loads.filter(l => !l.done); if (!run.length) { toast('No timers running. Start one first.'); return; } run.forEach(finishLoad); emit(); }
 
