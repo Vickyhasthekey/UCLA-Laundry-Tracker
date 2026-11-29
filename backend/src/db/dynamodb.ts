@@ -1,10 +1,11 @@
+import { computeStatus } from "../lib/status";
 import { writeReportTransaction } from "./reportTransaction";
 import {
   GetCommand,
   ScanCommand,
   QueryCommand,
-  PutCommand,
   UpdateCommand,
+  TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 
 import { db, requiredEnv } from "./client";
@@ -206,6 +207,28 @@ export class DynamoStorage implements Storage {
   private async findReportItem(
     id: string
   ): Promise<Item | undefined> {
+    const delays = [0, 50, 100, 200, 400];
+
+    for (const delay of delays) {
+      if (delay > 0) {
+        await new Promise<void>(resolve =>
+          setTimeout(resolve, delay)
+        );
+      }
+
+      const item = await this.queryReportItem(id);
+
+      if (item) {
+        return item;
+      }
+    }
+
+    return undefined;
+  }
+
+  private async queryReportItem(
+    id: string
+  ): Promise<Item | undefined> {
     const result = await db.send(
       new QueryCommand({
         TableName: this.reportsTable,
@@ -265,38 +288,16 @@ export class DynamoStorage implements Storage {
       report,
       machine.machineId,
       ip,
-      secret
+      secret,
+      machine.roomId
     );
   }
 
   async createReport(
-    report: StoredReport
+    _report: StoredReport
   ): Promise<void> {
-    const machine = await this.findMachineItem(
-      report.machineCode
-    );
-
-    if (!machine) {
-      throw new Error("Machine not found");
-    }
-
-    await db.send(
-      new PutCommand({
-        TableName: this.reportsTable,
-        Item: {
-          machineId: machine.machineId,
-          reportKey: `${report.createdAt}#${report.id}`,
-          reportId: report.id,
-          machineCode: report.machineCode,
-          outcome: report.outcome,
-          setting: report.setting,
-          symptom: report.symptom,
-          deviceHash: report.deviceHash,
-          createdAt: report.createdAt,
-        },
-        ConditionExpression:
-          "attribute_not_exists(reportKey)",
-      })
+    throw new Error(
+      "DynamoDB reports must use createReportWithRateLimit"
     );
   }
 
@@ -310,55 +311,164 @@ export class DynamoStorage implements Storage {
       throw new Error("Report not found");
     }
 
-    await db.send(
-      new UpdateCommand({
-        TableName: this.reportsTable,
-        Key: {
-          machineId: item.machineId,
-          reportKey: item.reportKey,
-        },
-        UpdateExpression:
-          "SET undoneAt = if_not_exists(undoneAt, :time)",
-        ConditionExpression:
-          "attribute_exists(reportKey) AND deviceHash = :device",
-        ExpressionAttributeValues: {
-          ":time": undoneAt,
-          ":device": report.deviceHash,
-        },
-      })
+    if (item.undoneAt) return;
+
+    const machine = await this.findMachineItem(
+      report.machineCode
     );
+
+    if (!machine) {
+      throw new Error("Machine not found");
+    }
+
+    try {
+      await db.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: this.reportsTable,
+                Key: {
+                  machineId: item.machineId,
+                  reportKey: item.reportKey,
+                },
+                UpdateExpression:
+                  "SET undoneAt = :time",
+                ConditionExpression:
+                  "attribute_exists(reportKey) AND attribute_not_exists(undoneAt) AND deviceHash = :device",
+                ExpressionAttributeValues: {
+                  ":time": undoneAt,
+                  ":device": report.deviceHash,
+                },
+              },
+            },
+            {
+              Update: {
+                TableName: this.machinesTable,
+                Key: {
+                  roomId: machine.roomId,
+                  machineId: machine.machineId,
+                },
+                UpdateExpression:
+                  "ADD reportVersion :one",
+                ConditionExpression:
+                  "attribute_exists(machineId)",
+                ExpressionAttributeValues: {
+                  ":one": 1,
+                },
+              },
+            },
+          ],
+        })
+      );
+    } catch (error) {
+      const e = error as { name?: string };
+
+      if (e.name === "TransactionCanceledException") {
+        const current = await this.findReportItem(
+          report.id
+        );
+
+        if (
+          current?.undoneAt &&
+          current.deviceHash === report.deviceHash
+        ) {
+          return;
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  async refreshMachineStatus(
+    code: string
+  ): Promise<Machine> {
+    const maxAttempts = 5;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const item = await this.findMachineItem(code);
+
+      if (!item) {
+        throw new Error("Machine not found");
+      }
+
+      const version = item.reportVersion ?? 0;
+      const reports = await this.listReports(code);
+      const computedAt = Date.now();
+
+      const updated: Machine = {
+        ...toMachine(item),
+        ...computeStatus(reports, computedAt),
+      };
+
+      try {
+        await db.send(
+          new UpdateCommand({
+            TableName: this.machinesTable,
+            Key: {
+              roomId: item.roomId,
+              machineId: item.machineId,
+            },
+            UpdateExpression:
+              "SET #status = :status, #reason = :reason, lastReportAt = :lastReportAt, statusComputedAt = :computedAt",
+            ConditionExpression:
+              "attribute_exists(machineId) AND " +
+              "(reportVersion = :version OR " +
+              "(attribute_not_exists(reportVersion) AND :version = :zero)) AND " +
+              "(attribute_not_exists(statusComputedAt) OR statusComputedAt <= :computedAt)",
+            ExpressionAttributeNames: {
+              "#status": "status",
+              "#reason": "reason",
+            },
+            ExpressionAttributeValues: {
+              ":status": updated.status,
+              ":reason": updated.reason,
+              ":lastReportAt": updated.lastReportAt,
+              ":version": version,
+              ":zero": 0,
+              ":computedAt": computedAt,
+            },
+          })
+        );
+
+        return updated;
+      } catch (error) {
+        const e = error as { name?: string };
+
+        if (
+          e.name !== "ConditionalCheckFailedException"
+        ) {
+          throw error;
+        }
+
+        if (attempt < maxAttempts - 1) {
+          await new Promise<void>(resolve =>
+            setTimeout(resolve, 20 * (attempt + 1))
+          );
+        }
+      }
+    }
+
+    // Do not overwrite newer state after repeated conflicts.
+    // The report has already been committed.
+    const current = await this.getMachine(code);
+
+    if (!current) {
+      throw new Error("Machine not found");
+    }
+
+    const reports = await this.listReports(code);
+
+    return {
+      ...current,
+      ...computeStatus(reports, Date.now()),
+    };
   }
 
   async saveMachine(
     machine: Machine
   ): Promise<void> {
-    const item = await this.findMachineItem(machine.code);
-
-    if (!item) {
-      throw new Error("Machine not found");
-    }
-
-    await db.send(
-      new UpdateCommand({
-        TableName: this.machinesTable,
-        Key: {
-          roomId: item.roomId,
-          machineId: item.machineId,
-        },
-        UpdateExpression:
-          "SET #status = :status, #reason = :reason, lastReportAt = :lastReportAt",
-        ConditionExpression:
-          "attribute_exists(machineId)",
-        ExpressionAttributeNames: {
-          "#status": "status",
-          "#reason": "reason",
-        },
-        ExpressionAttributeValues: {
-          ":status": machine.status,
-          ":reason": machine.reason,
-          ":lastReportAt": machine.lastReportAt,
-        },
-      })
-    );
+    await this.refreshMachineStatus(machine.code);
   }
 }

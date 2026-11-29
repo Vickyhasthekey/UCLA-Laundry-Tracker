@@ -41,7 +41,8 @@ function submit() {
     report,
     machineId,
     ip,
-    secret
+    secret,
+    "r-demo"
   );
 }
 
@@ -51,15 +52,33 @@ describe("DynamoDB report transaction", () => {
     send.mockResolvedValue({});
   });
 
-  it("submits all four writes in one transaction", async () => {
+  it("submits all five writes in one transaction", async () => {
     await submit();
 
     expect(send).toHaveBeenCalledTimes(1);
 
     const input = send.mock.calls[0][0].input;
 
-    expect(input.TransactItems).toHaveLength(4);
+    expect(input.TransactItems).toHaveLength(5);
     expect(input.ClientRequestToken).toBe(report.id);
+  });
+
+  it("increments the machine report version atomically", async () => {
+    await submit();
+
+    const update =
+      send.mock.calls[0][0].input.TransactItems[4].Update;
+
+    expect(update.TableName).toBe("MACHINES_TABLE");
+
+    expect(update.Key).toEqual({
+      roomId: "r-demo",
+      machineId,
+    });
+
+    expect(update.UpdateExpression).toBe(
+      "ADD reportVersion :one"
+    );
   });
 
   it("enforces the machine cooldown", async () => {
@@ -132,7 +151,7 @@ describe("DynamoDB report transaction", () => {
     "returns 429 when rate limit %i fails",
     async (index) => {
       const reasons = Array.from(
-        { length: 4 },
+        { length: 5 },
         (_, i) => ({
           Code:
             i === index
@@ -167,7 +186,8 @@ describe("DynamoDB report transaction", () => {
         report,
         machineId,
         "",
-        secret
+        secret,
+        "r-demo"
       )
     ).rejects.toThrow();
 

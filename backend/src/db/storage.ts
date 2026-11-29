@@ -42,6 +42,10 @@ export interface Storage {
     undoneAt: string
   ): Promise<void>;
 
+  refreshMachineStatus?(
+    code: string
+  ): Promise<Machine>;
+
   saveMachine(
     machine: Machine
   ): Promise<void>;

@@ -9,7 +9,8 @@ export async function writeReportTransaction(
   report: StoredReport,
   machineId: string,
   ip: string,
-  secret: string
+  secret: string,
+  roomId: string
 ): Promise<void> {
   const rateTable = requiredEnv("RATE_LIMIT_TABLE");
   const reportsTable = requiredEnv("REPORTS_TABLE");
@@ -100,6 +101,22 @@ export async function writeReportTransaction(
               },
               ConditionExpression:
                 "attribute_not_exists(reportKey)",
+            },
+          },
+          {
+            Update: {
+              TableName: requiredEnv("MACHINES_TABLE"),
+              Key: {
+                roomId,
+                machineId,
+              },
+              UpdateExpression:
+                "ADD reportVersion :one",
+              ConditionExpression:
+                "attribute_exists(machineId)",
+              ExpressionAttributeValues: {
+                ":one": 1,
+              },
             },
           },
         ],

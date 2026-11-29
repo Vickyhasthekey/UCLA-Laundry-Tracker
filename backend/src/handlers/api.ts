@@ -56,6 +56,10 @@ export async function handleApi(
     machine: Machine,
     persist = false
   ): Promise<Machine> {
+    if (persist && storage.refreshMachineStatus) {
+      return storage.refreshMachineStatus(machine.code);
+    }
+
     const reports = await storage.listReports(machine.code);
 
     const updated = {
