@@ -174,11 +174,7 @@ export async function handleApi(
 
       const input = validateReport(body, machine.type);
 
-      await rateLimiter.consume(
-        deviceHash,
-        machine.code,
-        request.ip ?? "local"
-      );
+
 
       const report: StoredReport = {
         id: randomUUID(),
@@ -188,7 +184,29 @@ export async function handleApi(
         createdAt: new Date().toISOString(),
       };
 
-      await storage.createReport(report);
+      if (storage.createReportWithRateLimit) {
+        if (!request.ip) {
+          throw new ApiError(
+            400,
+            "MISSING_SOURCE_IP",
+            "Missing request source IP"
+          );
+        }
+
+        await storage.createReportWithRateLimit(
+          report,
+          request.ip,
+          secret
+        );
+      } else {
+        await rateLimiter.consume(
+          deviceHash,
+          machine.code,
+          request.ip ?? "local"
+        );
+
+        await storage.createReport(report);
+      }
 
       const updated = await refreshMachine(machine, true);
 

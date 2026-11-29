@@ -1,3 +1,4 @@
+import { writeReportTransaction } from "./reportTransaction";
 import {
   GetCommand,
   ScanCommand,
@@ -245,6 +246,27 @@ export class DynamoStorage implements Storage {
     }
 
     return toReport(item);
+  }
+
+  async createReportWithRateLimit(
+    report: StoredReport,
+    ip: string,
+    secret: string
+  ): Promise<void> {
+    const machine = await this.findMachineItem(
+      report.machineCode
+    );
+
+    if (!machine) {
+      throw new Error("Machine not found");
+    }
+
+    await writeReportTransaction(
+      report,
+      machine.machineId,
+      ip,
+      secret
+    );
   }
 
   async createReport(

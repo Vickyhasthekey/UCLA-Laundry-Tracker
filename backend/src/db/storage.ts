@@ -27,6 +27,12 @@ export interface Storage {
     id: string
   ): Promise<StoredReport | undefined>;
 
+  createReportWithRateLimit?(
+    report: StoredReport,
+    ip: string,
+    secret: string
+  ): Promise<void>;
+
   createReport(
     report: StoredReport
   ): Promise<void>;
