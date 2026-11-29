@@ -1,0 +1,75 @@
+/* Design tokens from the v2 handoff doc ("Design tokens and components").
+   Sky, on-sky text and glass come from the Figma "Theme" variables (4 modes). */
+
+:root {
+  --accent: #1565ff;
+  --accent-press: #0f52d6;
+  --accent-tint: #e6efff;
+  --ink: #16324f;
+  --meta: #52667e;
+  --green: #2e9e5b;
+  --green-text: #1f7a43;
+  --green-tint: #dff3e7;
+  --yellow: #ebb700;
+  --yellow-text: #7a5b00;
+  --yellow-tint: #fff4c2;
+  --red: #d64545;
+  --red-text: #b42318;
+  --red-tint: #fde0e0;
+  --grey: #8e96a0;
+  --grey-tint: #e7eaee;
+
+  --radius-card: 20px;
+  --radius-sheet: 28px;
+  --shadow: 0 10px 30px rgba(22, 50, 79, 0.12);
+  --shadow-soft: 0 4px 14px rgba(22, 50, 79, 0.08);
+
+  --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Day (default) */
+  --sky-top: #2e8bff;
+  --sky-mid: #64b4ff;
+  --sky-low: #cbe8ff;
+  --sky-bottom: #ffffff;
+  --on-sky: #16324f;
+  --on-sky-muted: #52667e;
+  --glass: rgba(255, 255, 255, 0.3);
+  --glass-strong: rgba(255, 255, 255, 0.62);
+  --glass-edge: rgba(255, 255, 255, 0.6);
+  --stars: 0;
+}
+
+[data-sky='morning'] {
+  --sky-top: #ffb199;
+  --sky-mid: #ffd7b8;
+  --sky-low: #cfe5ff;
+  --sky-bottom: #ffffff;
+  --on-sky: #16324f;
+  --on-sky-muted: #52667e;
+  --glass: rgba(255, 255, 255, 0.4);
+  --glass-strong: rgba(255, 255, 255, 0.7);
+}
+
+[data-sky='sunset'] {
+  --sky-top: #ff7a59;
+  --sky-mid: #ff9e6b;
+  --sky-low: #ffc9a8;
+  --sky-bottom: #fff1e6;
+  --on-sky: #16324f;
+  --on-sky-muted: #4a5568;
+  --glass: rgba(255, 255, 255, 0.4);
+  --glass-strong: rgba(255, 255, 255, 0.7);
+}
+
+[data-sky='night'] {
+  --sky-top: #06122b;
+  --sky-mid: #0c2550;
+  --sky-low: #163c7a;
+  --sky-bottom: #1e4c93;
+  --on-sky: #ffffff;
+  --on-sky-muted: #c3d2e6;
+  --glass: rgba(255, 255, 255, 0.88);
+  --glass-strong: rgba(255, 255, 255, 0.94);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --stars: 1;
+}
