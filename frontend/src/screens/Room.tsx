@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { DEFAULT_ROOM_ID, api, type LoadProfile, type MachineSummary, type MachineType, type RoomDetail } from '../api';
+import { ApiError, DEFAULT_ROOM_ID, api, type LoadProfile, type MachineSummary, type MachineType, type RoomDetail } from '../api';
 import { FloorMap } from '../components/FloorMap';
 import { Icon } from '../components/Icon';
 import { MachineTile } from '../components/MachineTile';
@@ -35,6 +35,13 @@ function Room({ roomId }: { roomId: string }) {
   const [switching, setSwitching] = useState(false);
   const [tuning, setTuning] = useState(false);
   const isHome = prefs.homeRoomId === roomId;
+
+  // A saved home room the backend doesn't have (e.g. "demo-room" from an older
+  // demo build): switch home to the default room instead of showing an error.
+  const staleHome = isHome && !room && error instanceof ApiError && error.status === 404 && roomId !== DEFAULT_ROOM_ID;
+  useEffect(() => {
+    if (staleHome) setPrefs({ homeRoomId: DEFAULT_ROOM_ID });
+  }, [staleHome]);
 
   if (error && !room) return <ErrorNote error={error} onRetry={reload} />;
   if (!room) return <Loading label="Loading the room" />;
