@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { DEFAULT_ROOM_ID, api } from '../api';
 import { Icon } from '../components/Icon';
 import { ErrorNote, Loading } from '../components/ui';
 import { getPrefs, setPrefs } from '../lib/device';
@@ -54,7 +54,7 @@ export function SetHomeScreen() {
         className="btn btn-ghost btn-block"
         onClick={() => {
           setPrefs({ onboarded: true });
-          navigate(rooms?.[0] ? `/rooms/${rooms[0].id}` : '/', { replace: true });
+          navigate(`/rooms/${DEFAULT_ROOM_ID}`, { replace: true });
         }}
       >
         Skip for now

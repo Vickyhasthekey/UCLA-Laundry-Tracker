@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ApiError, api, type LoadProfile, type MachineSummary, type MachineType, type RoomDetail } from '../api';
+import { DEFAULT_ROOM_ID, api, type LoadProfile, type MachineSummary, type MachineType, type RoomDetail } from '../api';
 import { FloorMap } from '../components/FloorMap';
 import { Icon } from '../components/Icon';
 import { MachineTile } from '../components/MachineTile';
@@ -12,13 +12,8 @@ import { agoLong } from '../lib/time';
 
 export function HomeRoom() {
   const prefs = usePrefs();
-  // No home room yet ("Skip for now"): show the first room the server has.
-  const { data: rooms, error, reload } = useAsync(() => (prefs.homeRoomId ? Promise.resolve(undefined) : api.rooms()), [prefs.homeRoomId]);
   if (!prefs.onboarded) return <Navigate to="/welcome" replace />;
-  const roomId = prefs.homeRoomId ?? rooms?.[0]?.id;
-  if (roomId) return <Room roomId={roomId} />;
-  if (rooms) return <ErrorNote error={new Error('There are no laundry rooms on the server yet.')} onRetry={reload} />;
-  return error ? <ErrorNote error={error} onRetry={reload} /> : <Loading label="Loading the room" />;
+  return <Room roomId={prefs.homeRoomId ?? DEFAULT_ROOM_ID} />;
 }
 
 export function OtherRoom() {
@@ -40,12 +35,6 @@ function Room({ roomId }: { roomId: string }) {
   const [switching, setSwitching] = useState(false);
   const [tuning, setTuning] = useState(false);
   const isHome = prefs.homeRoomId === roomId;
-
-  // A home room saved against another backend (e.g. the fake data) may not exist here.
-  const staleHome = isHome && !room && error instanceof ApiError && error.status === 404;
-  useEffect(() => {
-    if (staleHome) setPrefs({ homeRoomId: null });
-  }, [staleHome]);
 
   if (error && !room) return <ErrorNote error={error} onRetry={reload} />;
   if (!room) return <Loading label="Loading the room" />;

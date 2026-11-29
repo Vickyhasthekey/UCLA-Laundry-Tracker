@@ -1,9 +1,11 @@
+import { DEFAULT_ROOM_ID, apiMode } from '../api/mode';
 import type { LoadProfile } from '../api/types';
 
 // Everything here lives on this device only: there is no student sign-in.
 
 const ID_KEY = 'bl-device-id';
-const PREFS_KEY = 'bl-prefs';
+// Each backend keeps its own settings, so switching backends never loses your home room.
+const PREFS_KEY = apiMode === 'mock' ? 'bl-prefs' : `bl-prefs-${apiMode}`;
 
 function safeGet(key: string): string | null {
   try {
@@ -56,9 +58,11 @@ export interface Prefs {
   sky: SkyChoice;
 }
 
+// The demo API has a single room, so it's hardcoded as home and the welcome screen is skipped.
+const DEMO = apiMode === 'infra-demo';
 const DEFAULT_PREFS: Prefs = {
-  homeRoomId: null,
-  onboarded: false,
+  homeRoomId: DEMO ? DEFAULT_ROOM_ID : null,
+  onboarded: DEMO,
   notifications: { cycleDone: true, reportedFixed: true },
   load: null,
   answered: [],

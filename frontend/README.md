@@ -31,6 +31,8 @@ For a build that goes on that stack's CloudFront site, set `VITE_API_BASE_URL` t
 | 429 rate-limit message | Report setting, extra time and details are dropped (the server only takes `issueType`) |
 | | Best setting, picks and clothes tips have no stats yet |
 
+In this mode the home room is hardcoded to `demo-room` and the welcome screen is skipped (`DEFAULT_ROOM_ID` in `src/api/mode.ts`; the fake data defaults to `hedrick-summit`). Each backend saves its own settings on the device, so switching backends doesn't lose your home room.
+
 All of it lives in `src/api/infraDemo.ts`. Delete that file and the `infra-demo` option once the v2 backend is deployed.
 
 Other scripts: `npm run build` (type-check + production build into `dist/`), `npm run typecheck`, `npm run lint`, `npm run preview`.

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, type Pick } from '../api';
+import { DEFAULT_ROOM_ID, api, type Pick } from '../api';
 import { MachineIcon } from '../components/MachineIcon';
 import { BackLink, Dots, Loading } from '../components/ui';
 import { useAsync, usePrefs } from '../lib/hooks';
@@ -11,12 +11,10 @@ import { LoadSheet } from './Room';
 export function PicksScreen() {
   const [params] = useSearchParams();
   const prefs = usePrefs();
-  const chosen = params.get('room') ?? prefs.homeRoomId;
-  const { data: rooms } = useAsync(() => (chosen ? Promise.resolve(undefined) : api.rooms()), [chosen]);
-  const roomId = chosen ?? rooms?.[0]?.id ?? '';
+  const roomId = params.get('room') ?? prefs.homeRoomId ?? DEFAULT_ROOM_ID;
   const [editing, setEditing] = useState(false);
   const load = prefs.load;
-  const { data } = useAsync(() => (load && roomId ? api.recommendations({ roomId, load }) : Promise.resolve(undefined)), [roomId, JSON.stringify(load)]);
+  const { data } = useAsync(() => (load ? api.recommendations({ roomId, load }) : Promise.resolve(undefined)), [roomId, JSON.stringify(load)]);
   const back = roomId === prefs.homeRoomId ? '/' : `/rooms/${roomId}`;
 
   if (!load) {
