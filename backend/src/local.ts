@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { handleApi } from "./handlers/api";
+import { memoryStorage } from "./db/memory";
+import { rateLimiter } from "./lib/rateLimit";
 
 const PORT = 3001;
 
@@ -79,7 +81,7 @@ const server = createServer(async (req, res) => {
 
     const header = req.headers["x-device-id"];
 
-    const result = handleApi({
+    const result = await handleApi({
       method: req.method ?? "GET",
       path: new URL(
         req.url ?? "/",
@@ -90,7 +92,7 @@ const server = createServer(async (req, res) => {
         : undefined,
       body,
       ip: req.socket.remoteAddress ?? "local",
-    }, SECRET);
+    }, SECRET, memoryStorage, rateLimiter);
 
     res.writeHead(result.statusCode);
     res.end(JSON.stringify(result.body));

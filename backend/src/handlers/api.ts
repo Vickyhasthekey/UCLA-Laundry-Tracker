@@ -1,19 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { rateLimiter } from "../lib/rateLimit";
-import {
-  rooms,
-  machines,
-  reports,
-  getMachineReports,
-  refreshMachine,
-  toPublicReport,
-} from "../db/memory";
+import type { Storage } from "../db/storage";
+import type { RateLimiter } from "../lib/rateLimiter";
+import { computeStatus } from "../lib/status";
+import { toPublicReport } from "../lib/serializer";
 import { validateReport } from "../lib/validation";
 import { hashDeviceId } from "../lib/device";
 import { ApiError } from "../lib/errors";
 import type { Machine, StoredReport } from "../types";
 
-interface ApiRequest {
+export interface ApiRequest {
   method: string;
   path: string;
   deviceId?: string;
@@ -21,49 +16,60 @@ interface ApiRequest {
   body?: unknown;
 }
 
-interface ApiResponse {
+export interface ApiResponse {
   statusCode: number;
   body: unknown;
-}
-
-function findMachine(code: string): Machine {
-  const machine = machines.find(
-    (item) => item.code === code
-  );
-
-  if (!machine) {
-    throw new ApiError(
-      404,
-      "MACHINE_NOT_FOUND",
-      "Machine not found"
-    );
-  }
-
-  return machine;
 }
 
 function summarize(items: Machine[]) {
   return {
     total: items.length,
-    works: items.filter(
-      (m) => m.status === "works"
-    ).length,
-    caution: items.filter(
-      (m) => m.status === "caution"
-    ).length,
-    broken: items.filter(
-      (m) => m.status === "broken"
-    ).length,
-    unknown: items.filter(
-      (m) => m.status === "unknown"
-    ).length,
+    works: items.filter(m => m.status === "works").length,
+    caution: items.filter(m => m.status === "caution").length,
+    broken: items.filter(m => m.status === "broken").length,
+    unknown: items.filter(m => m.status === "unknown").length,
   };
 }
 
-export function handleApi(
+export async function handleApi(
   request: ApiRequest,
-  secret: string
-): ApiResponse {
+  secret: string,
+  storage: Storage,
+  rateLimiter: RateLimiter
+): Promise<ApiResponse> {
+
+  async function findMachine(code: string): Promise<Machine> {
+    const machine = await storage.getMachine(code);
+
+    if (!machine) {
+      throw new ApiError(
+        404,
+        "MACHINE_NOT_FOUND",
+        "Machine not found"
+      );
+    }
+
+    return machine;
+  }
+
+  async function refreshMachine(
+    machine: Machine,
+    persist = false
+  ): Promise<Machine> {
+    const reports = await storage.listReports(machine.code);
+
+    const updated = {
+      ...machine,
+      ...computeStatus(reports, Date.now()),
+    };
+
+    if (persist) {
+      await storage.saveMachine(updated);
+    }
+
+    return updated;
+  }
+
   try {
     const { method, path, body, deviceId } = request;
 
@@ -79,7 +85,9 @@ export function handleApi(
     if (method === "GET" && path === "/rooms") {
       return {
         statusCode: 200,
-        body: { rooms },
+        body: {
+          rooms: await storage.listRooms(),
+        },
       };
     }
 
@@ -90,8 +98,9 @@ export function handleApi(
 
     if (method === "GET" && roomMatch) {
       const roomId = roomMatch[1];
+      const room = await storage.getRoom(roomId);
 
-      if (!rooms.some((r) => r.roomId === roomId)) {
+      if (!room) {
         throw new ApiError(
           404,
           "ROOM_NOT_FOUND",
@@ -99,9 +108,11 @@ export function handleApi(
         );
       }
 
-      const items = machines
-        .filter((m) => m.roomId === roomId)
-        .map(refreshMachine);
+      const machines = await storage.listMachines(roomId);
+
+      const items = await Promise.all(
+        machines.map(machine => refreshMachine(machine))
+      );
 
       return {
         statusCode: 200,
@@ -110,10 +121,10 @@ export function handleApi(
           machines: items,
           summary: {
             washer: summarize(
-              items.filter((m) => m.type === "washer")
+              items.filter(m => m.type === "washer")
             ),
             dryer: summarize(
-              items.filter((m) => m.type === "dryer")
+              items.filter(m => m.type === "dryer")
             ),
           },
         },
@@ -126,14 +137,14 @@ export function handleApi(
     );
 
     if (method === "GET" && machineMatch) {
-      const machine = refreshMachine(
-        findMachine(machineMatch[1])
+      const machine = await refreshMachine(
+        await findMachine(machineMatch[1])
       );
 
-      const recentReports = getMachineReports(
-        machine.code
-      )
-        .filter((r) => !r.undoneAt)
+      const reports = await storage.listReports(machine.code);
+
+      const recentReports = reports
+        .filter(r => !r.undoneAt)
         .sort(
           (a, b) =>
             Date.parse(b.createdAt) -
@@ -154,19 +165,16 @@ export function handleApi(
     );
 
     if (method === "POST" && reportMatch) {
-      const machine = findMachine(reportMatch[1]);
+      const machine = await findMachine(reportMatch[1]);
 
       const deviceHash = hashDeviceId(
         deviceId ?? "",
         secret
       );
 
-      const input = validateReport(
-        body,
-        machine.type
-      );
+      const input = validateReport(body, machine.type);
 
-      rateLimiter.consume(
+      await rateLimiter.consume(
         deviceHash,
         machine.code,
         request.ip ?? "local"
@@ -180,14 +188,15 @@ export function handleApi(
         createdAt: new Date().toISOString(),
       };
 
-      reports.push(report);
-      refreshMachine(machine);
+      await storage.createReport(report);
+
+      const updated = await refreshMachine(machine, true);
 
       return {
         statusCode: 201,
         body: {
           report: toPublicReport(report),
-          machine,
+          machine: updated,
         },
       };
     }
@@ -203,9 +212,7 @@ export function handleApi(
         secret
       );
 
-      const report = reports.find(
-        (r) => r.id === undoMatch[1]
-      );
+      const report = await storage.getReport(undoMatch[1]);
 
       if (!report) {
         throw new ApiError(
@@ -223,10 +230,16 @@ export function handleApi(
         );
       }
 
-      report.undoneAt ??= new Date().toISOString();
+      if (!report.undoneAt) {
+        await storage.undoReport(
+          report,
+          new Date().toISOString()
+        );
+      }
 
-      const machine = refreshMachine(
-        findMachine(report.machineCode)
+      const machine = await refreshMachine(
+        await findMachine(report.machineCode),
+        true
       );
 
       return {
@@ -243,6 +256,7 @@ export function handleApi(
       "NOT_FOUND",
       "Endpoint not found"
     );
+
   } catch (error) {
     if (error instanceof ApiError) {
       return {

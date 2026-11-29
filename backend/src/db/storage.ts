@@ -1,0 +1,42 @@
+import type {
+  Room,
+  Machine,
+  StoredReport,
+} from "../types";
+
+export interface Storage {
+  listRooms(): Promise<Room[]>;
+
+  getRoom(
+    roomId: string
+  ): Promise<Room | undefined>;
+
+  listMachines(
+    roomId: string
+  ): Promise<Machine[]>;
+
+  getMachine(
+    code: string
+  ): Promise<Machine | undefined>;
+
+  listReports(
+    machineCode: string
+  ): Promise<StoredReport[]>;
+
+  getReport(
+    id: string
+  ): Promise<StoredReport | undefined>;
+
+  createReport(
+    report: StoredReport
+  ): Promise<void>;
+
+  undoReport(
+    report: StoredReport,
+    undoneAt: string
+  ): Promise<void>;
+
+  saveMachine(
+    machine: Machine
+  ): Promise<void>;
+}
