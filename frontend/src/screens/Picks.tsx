@@ -90,7 +90,7 @@ function PickCard({ p, best }: { p: Pick; best: boolean }) {
         </strong>
         <span className="pill pill--soft">{settingLine({ setting: p.setting, worked: p.worked, loads: p.loads, extraMin: p.extraMin }, p.type)}</span>
         <span className="meta">
-          {p.loads ? `${p.worked} of ${p.loads} loads worked` : 'No ratings yet'} <Dots n={p.confidence} /> · {p.free ? 'free now' : 'in use'}
+          {p.worked} of {p.loads} loads worked <Dots n={p.confidence} /> · {p.free ? 'free now' : 'in use'}
         </span>
       </div>
       <Link className="btn btn-primary btn-sm" to={`/m/${p.machineId}?setting=${p.setting}`}>

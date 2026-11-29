@@ -53,7 +53,7 @@ Under review and Out of order need the admin site (a later phase), so for now th
 - [x] Anonymous device ID sent as `X-Device-Id`
 - [x] Loading / empty / error / submitting / success states
 - [x] Day/night theme, Reduce Motion
-- [x] Run against Member C's deployed demo API through an adapter (`VITE_API_CONTRACT=infra-demo`, see `frontend/README.md`)
+- [x] Demo mode against Member C's deployed API: fake data with 2 Hedrick machines wired to it (`VITE_API_CONTRACT=infra-demo`, see `frontend/README.md`)
 - [ ] Connect to the v2 API through `VITE_API_BASE_URL` once it's deployed, and fix any shape differences
 - [ ] Admin site (A1–A4), later phase, after the student app is on the real API
 

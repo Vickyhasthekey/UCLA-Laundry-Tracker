@@ -14,7 +14,7 @@ With no API URL set, the app runs on **fake data** (a "Fake data" tag shows in t
 
 ### Against Member C's demo API (for now)
 
-The deployed dev stack (Vicky's `infra/demo`, see `docs/deployment-status.md` on the `Vicky` branch) still speaks the old v1 API, so the app has an adapter for it. Put this in `.env.local`:
+The deployed dev stack (Vicky's `infra/demo`, see `docs/deployment-status.md` on the `Vicky` branch) still speaks the old v1 API and only has two demo machines. Demo mode keeps the whole UI on the fake data (all rooms, the Hedrick map, setting stats, history, timers) and wires two Hedrick machines to that server. Put this in `.env.local`:
 
 ```bash
 VITE_API_CONTRACT=infra-demo
@@ -24,16 +24,13 @@ API_PROXY_TARGET=https://fq3o8fahel.execute-api.us-east-2.amazonaws.com   # beca
 
 For a build that goes on that stack's CloudFront site, set `VITE_API_BASE_URL` to the API URL itself (no proxy needed there). A "Demo API" tag shows in the corner.
 
-| Works against the demo API | Stays on this device / limited |
-|---|---|
-| Rooms, machines, reports, "Same here" / "Still broken" (sent as another report) | Timers, My loads, ratings, home room |
-| Status from report times: Caution for 48h, then Unconfirmed, then back to Working after 14 days | "Works now" shows an error: the server can't record it |
-| 429 rate-limit message | Report setting, extra time and details are dropped (the server only takes `issueType`) |
-| | Best setting, picks and clothes tips have no stats yet |
+| Machine | Wired to | What's live |
+|---|---|---|
+| Hedrick Dryer 33 (`/m/hs-33`, also `/m/demod01`) | `demo-room:D01` | Status and problem reports come from the server; Report, Same here and Still broken are sent to it |
+| Hedrick Washer 28 (`/m/hs-28`, also `/m/demow01`) | `demo-room:W01` | Same |
+| Everything else | nothing | Fake data, exactly as without an API URL |
 
-In this mode the home room is hardcoded to `demo-room` and the welcome screen is skipped (`DEFAULT_ROOM_ID` in `src/api/mode.ts`; the fake data defaults to `hedrick-summit`). Each backend saves its own settings on the device, so switching backends doesn't lose your home room.
-
-All of it lives in `src/api/infraDemo.ts`. Delete that file and the `infra-demo` option once the v2 backend is deployed.
+Limits of that server: it only takes a report's reason (setting, extra time and details stay local), and it can't store "Works now" or How dry? ratings, so those are counted on this device. Status follows v2 (Caution for 48h, then Unconfirmed); with no way to clear reports there, they stop counting after 14 days. The links are hardcoded in `LINKS` in `src/api/infraDemo.ts`. Delete that file and the `infra-demo` option once the v2 backend is deployed.
 
 Other scripts: `npm run build` (type-check + production build into `dist/`), `npm run typecheck`, `npm run lint`, `npm run preview`.
 

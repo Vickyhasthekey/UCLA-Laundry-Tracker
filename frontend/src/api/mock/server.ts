@@ -126,7 +126,7 @@ function loadDto(l: LoadRow, now: number): Load {
   };
 }
 
-export function settingPrefs(type: 'washer' | 'dryer', load: LoadProfile): Setting[] {
+function settingPrefs(type: 'washer' | 'dryer', load: LoadProfile): Setting[] {
   if (type === 'dryer') {
     if (load.avoidShrink || load.fabric === 'delicate') return ['low', 'medium'];
     if (load.thickness === 'thick') return ['high', 'medium'];
@@ -161,7 +161,7 @@ function pickFor(m: MachineRow, load: LoadProfile, now: number): Pick & { score:
   };
 }
 
-export const TIP_RULES: { match: RegExp; tip?: string; hang?: string }[] = [
+const TIP_RULES: { match: RegExp; tip?: string; hang?: string }[] = [
   { match: /jean|denim/i, tip: 'Turn jeans inside out so they fade less.' },
   { match: /hoodie|sweatshirt/i, tip: 'Zip the hoodies and empty the pockets.' },
   { match: /gym|athletic|workout|legging|sports bra/i, tip: 'Skip dryer sheets with gym clothes. They trap smell.', hang: 'Leggings and sports bras. Heat wears out the stretch.' },

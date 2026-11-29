@@ -52,13 +52,9 @@ export function TipsScreen() {
         <section className="card">
           <span className="eyebrow eyebrow--card">Best setting for this load</span>
           <strong className="big">{line}</strong>
-          {tips.loads ? (
-            <span className="good">
-              Worked for {tips.worked} of {tips.loads} loads on this {m.type}
-            </span>
-          ) : (
-            <span className="meta">No ratings on this {m.type} yet</span>
-          )}
+          <span className="good">
+            Worked for {tips.worked} of {tips.loads} loads on this {m.type}
+          </span>
           <p>{tips.why}</p>
           {tips.faster && (
             <div className="faster">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, demoTools, usingMock } from '../api';
+import { api, demoTools } from '../api';
 import { Sheet, Toggle, ExternalLink, Loading, Segmented, useToast } from '../components/ui';
 import { getDeviceId, resetDevice, setPrefs, type SkyChoice } from '../lib/device';
 import { invalidate, useAsync, usePrefs } from '../lib/hooks';
@@ -99,7 +99,7 @@ export function AccountScreen() {
             toast('Demo data reset.');
           }}
         >
-          {usingMock ? 'Demo: reset fake data and this device' : 'Demo: reset timers and this device'}
+          Demo: reset fake data and this device
         </button>
       )}
 

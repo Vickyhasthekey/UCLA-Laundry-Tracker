@@ -17,4 +17,4 @@ export type ApiMode = 'mock' | 'v2' | 'infra-demo';
 export const apiMode: ApiMode = !BASE ? 'mock' : CONTRACT === 'infra-demo' ? 'infra-demo' : 'v2';
 
 /** Hardcoded for now: the room shown when no home room is saved. */
-export const DEFAULT_ROOM_ID = apiMode === 'infra-demo' ? 'demo-room' : 'hedrick-summit';
+export const DEFAULT_ROOM_ID = 'hedrick-summit';
