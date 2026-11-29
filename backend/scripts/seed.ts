@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { PutCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  STSClient,
+  GetCallerIdentityCommand,
+} from "@aws-sdk/client-sts";
 
 import { db, requiredEnv } from "../src/db/client";
 import type { Room, Machine } from "../src/types";
 
 const apply = process.argv.includes("--apply");
+const confirmDemo = process.argv.includes("--confirm-demo");
 
 const dataDir = resolve(__dirname, "../../data");
 
@@ -44,6 +49,80 @@ async function insertIfMissing(
 
     throw error;
   }
+}
+
+async function verifyAwsTarget() {
+  if (!confirmDemo) {
+    throw new Error("Demo writes require --confirm-demo");
+  }
+
+  const expectedAccount = requiredEnv("SEED_AWS_ACCOUNT_ID");
+  const expectedRegion = requiredEnv("SEED_AWS_REGION");
+  const actualRegion = await db.config.region();
+
+  if (actualRegion !== expectedRegion) {
+    throw new Error("AWS region does not match seed target");
+  }
+
+  const sts = new STSClient({ region: actualRegion });
+  const identity = await sts.send(
+    new GetCallerIdentityCommand({})
+  );
+
+  if (identity.Account !== expectedAccount) {
+    throw new Error("AWS account does not match seed target");
+  }
+
+  console.log("AWS account and region verified.");
+}
+
+async function verifyMachineCodes(
+  table: string,
+  machines: Array<{
+    code: string;
+    roomId: string;
+    machineId: string;
+  }>
+) {
+  const expected = new Map(
+    machines.map(machine => [machine.code, machine])
+  );
+
+  let cursor: Record<string, any> | undefined;
+
+  do {
+    const result = await db.send(
+      new ScanCommand({
+        TableName: table,
+        ConsistentRead: true,
+        ExclusiveStartKey: cursor,
+        ProjectionExpression: "#code, roomId, machineId",
+        ExpressionAttributeNames: {
+          "#code": "code",
+        },
+      })
+    );
+
+    for (const item of result.Items ?? []) {
+      const machine = expected.get(item.code);
+
+      if (
+        machine &&
+        (
+          machine.roomId !== item.roomId ||
+          machine.machineId !== item.machineId
+        )
+      ) {
+        throw new Error(
+          `Existing machine code conflict: ${item.code}`
+        );
+      }
+    }
+
+    cursor = result.LastEvaluatedKey;
+  } while (cursor);
+
+  console.log("Machine code preflight check passed.");
 }
 
 async function main() {
@@ -122,6 +201,10 @@ async function main() {
 
   const roomsTable = requiredEnv("ROOMS_TABLE");
   const machinesTable = requiredEnv("MACHINES_TABLE");
+
+  await verifyAwsTarget();
+  await verifyMachineCodes(machinesTable, machineItems);
+
 
   for (const room of roomItems) {
     await insertIfMissing(roomsTable, room, "roomId");

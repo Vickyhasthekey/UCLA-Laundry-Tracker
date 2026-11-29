@@ -395,3 +395,24 @@ and allow X-Device-Id and Content-Type headers.
 - Integrate the Node.js Lambda with SAM.
 - Test all deployed API endpoints.
 - Complete frontend integration and end-to-end testing.
+
+### Seed Safety Checks
+
+Demo database writes require:
+
+- --apply and --confirm-demo
+- SEED_AWS_ACCOUNT_ID
+- SEED_AWS_REGION
+- ROOMS_TABLE
+- MACHINES_TABLE
+- Valid AWS credentials
+
+The script verifies the AWS account and region,
+and scans the Machines table for conflicting codes
+before writing any records.
+
+The seed operator requires DynamoDB Scan and PutItem
+permissions on the relevant tables.
+
+Confirm the development table names with Member C.
+Do not run multiple seed processes concurrently.
