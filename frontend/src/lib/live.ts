@@ -1,0 +1,134 @@
+// Brings the API's rooms and machines into the store and sends what students do back to it.
+// With VITE_API_BASE_URL set and the API reachable, its rooms replace the sample rooms
+// (S.source = 'live'). If it can't be reached, the app says so and keeps the sample data.
+import { S, UI, emit, now } from '../store';
+import { BROKEN, HEAT_ORDER, emptyRows, seed } from '../data/sample';
+import { api, apiEnabled, ApiError, REASON_TEXT, reasonFor, type ApiLoad, type LoadProfile, type MachineDetail, type MachineStatus, type MachineSummary, type MapSpot, type RecentReport } from './api';
+import { shortSetting } from './machines';
+import type { Kind, LoadPrefs, Machine, MachineReport, Setting, Status, UIState } from '../types';
+
+const STATUS: Record<MachineStatus, Status> = { working: 'free', caution: 'caution', unconfirmed: 'unconfirmed', under_review: 'review', out_of_order: 'out' };
+
+/** "In use" isn't a status in the API: a working machine with inUseUntil in the future shows as in use here. */
+function statusOf(s: MachineStatus, inUseUntil: string | null): { status: Status; endsAt: number | null } {
+  const ends = inUseUntil ? Date.parse(inUseUntil) : NaN;
+  if (s === 'working' && ends > now()) return { status: 'inuse', endsAt: ends };
+  return { status: STATUS[s] || 'free', endsAt: null };
+}
+const SIDE = { left: 'left side', right: 'right side', wall: 'right wall', block: 'corner stack' };
+const spotText = (sp: MapSpot | null) => sp ? (sp.side === 'block' ? 'Corner stack' : `Aisle ${sp.aisle} · ${SIDE[sp.side]}`) : null;
+
+/** Keep the student's own running timer, which this browser knows about. */
+function keepMine(m: Machine, prev?: Machine) {
+  if (prev?.mine && S.loads.some(l => l.id === prev.mine && !l.done)) Object.assign(m, { status: 'inuse', mine: prev.mine, endsAt: prev.endsAt, startedAt: prev.startedAt });
+}
+
+function fromSummary(a: MachineSummary, roomId: string, prev?: Machine): Machine {
+  const { status, endsAt } = statusOf(a.status, a.inUseUntil);
+  const m: Machine = {
+    id: a.id, room: roomId, kind: a.type, num: a.number, code: a.id, live: true, status, endsAt,
+    loc: prev?.loc || spotText(a.map) || 'Spot in the room not added yet',
+    stack: prev?.stack ?? (a.map && a.map.side !== 'block' ? `Stack ${a.map.stack} · ${a.map.pos}` : null),
+    rows: prev?.rows || emptyRows(a.type), reports: prev?.reports || [], history: prev?.history, detailed: prev?.detailed,
+    issue: a.topReason ? { text: REASON_TEXT[a.topReason], count: Math.max(1, a.openReports), since: prev?.issue?.since ?? now() } : null,
+    note: prev?.note || '', loads2w: prev?.loads2w ?? 0, updatedAt: prev?.updatedAt ?? now(), openReportId: prev?.openReportId,
+    sameMine: prev?.sameMine,
+  };
+  keepMine(m, prev);
+  return m;
+}
+
+function toReport(r: RecentReport, kind: Kind): MachineReport {
+  const set = r.setting ? shortSetting(kind, { heat: r.setting, extra: kind === 'dryer' ? r.extraMin || 0 : 0 }) : '';
+  const base = { id: r.id, at: Date.parse(r.at) || now(), same: r.sameCount, mine: false };
+  if (r.kind === 'worked') return { ...base, kind: 'worked', text: set ? `Worked · ${set}` : 'Worked' };
+  const text = r.reason ? REASON_TEXT[r.reason] : 'Problem reported', broken = BROKEN.has(text);
+  return { ...base, kind: broken ? 'broken' : 'problem', text: broken || !set ? text : `${text} · ${set}` };
+}
+
+function applyDetail(m: Machine, d: MachineDetail) {
+  if (!(m.mine && m.status === 'inuse')) Object.assign(m, statusOf(d.status, d.inUseUntil));
+  m.loc = d.location || m.loc; m.stack = d.stackLabel || null; m.note = d.staffNote || '';
+  m.rows = HEAT_ORDER[m.kind].map(heat => {
+    const st = d.settings.find(x => x.setting === heat);
+    return { heat, extra: m.kind === 'dryer' ? st?.extraMin ?? 0 : st?.extraRinse ?? 0, n: st?.worked ?? 0, d: st?.loads ?? 0 };
+  });
+  m.reports = d.recentReports.map(r => toReport(r, m.kind));
+  m.history = d.history.map(h => ({ date: h.date, marks: Object.fromEntries(Object.entries(h.bySetting).map(([k, v]) => [k, v === 'worked' ? 'w' : 'p'])) }));
+  m.issue = d.topReason ? { text: REASON_TEXT[d.topReason], count: Math.max(1, d.openReports), since: Date.parse(d.lastReportAt || d.statusUpdatedAt) || now() } : null;
+  m.openReportId = d.openReportId; m.loads2w = d.samples; m.updatedAt = Date.parse(d.statusUpdatedAt) || now(); m.detailed = true;
+}
+
+function setLive(state: UIState['live']['state'], error?: string) { UI.live = { state, error, machines: S.machines.filter(m => m.live).length }; }
+const message = (e: unknown) => e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
+
+function backToSample() {
+  const fresh = seed(Date.now());
+  S.machines = fresh.machines; S.liveRooms = []; S.source = 'sample';
+}
+
+/** Load every room and its machines. Safe to call again to refresh. */
+export async function syncLive() {
+  if (!apiEnabled) { if (S.source === 'live') backToSample(); setLive('off'); emit(); return; }
+  setLive('loading'); emit();
+  try {
+    const rooms = await api.rooms();
+    const details = [];
+    for (const r of rooms) details.push(await api.room(r.id)); // one at a time: the API is throttled
+    const prev = new Map(S.machines.filter(m => m.live).map(m => [m.id, m]));
+    S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id))));
+    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, hasMap: d.hasMap, live: true }));
+    S.source = 'live';
+    if (!S.liveRooms.some(r => r.id === S.viewRoom) && S.liveRooms[0]) S.viewRoom = S.liveRooms[0].id;
+    setLive('ok');
+  } catch (e) {
+    if (S.source === 'live') backToSample();
+    setLive('error', message(e));
+  }
+  emit();
+}
+
+/** Re-read one room (status and in-use times). */
+export async function refreshRoom(roomId: string) {
+  if (S.source !== 'live') return;
+  try {
+    const d = await api.room(roomId);
+    const prev = new Map(S.machines.filter(m => m.room === roomId).map(m => [m.id, m]));
+    S.machines = [...S.machines.filter(m => m.room !== roomId), ...d.machines.map(a => fromSummary(a, roomId, prev.get(a.id)))];
+    emit();
+  } catch { /* keep what we had */ }
+}
+
+/** Re-read one machine: settings stats, history, recent reports. */
+export async function refreshMachine(id: string) {
+  const m = S.machines.find(x => x.id === id);
+  if (!m?.live) return;
+  try { applyDetail(m, await api.machine(id)); emit(); } catch { /* the page keeps the last data */ }
+}
+
+/** Runs one API call for a live machine. Returns an error message, or null when it worked. */
+async function attempt(fn: () => Promise<unknown>, after?: string): Promise<string | null> {
+  try { await fn(); if (after) await refreshMachine(after); return null; } catch (e) { return message(e); }
+}
+
+export const live = {
+  report: (m: Machine, problem: string, details: string, set: Setting) => attempt(() => api.report(m.id, {
+    reason: reasonFor(problem), setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : null, details: details.trim().slice(0, 140) || null,
+  }), m.id),
+  confirm: (m: Machine, kind: 'same_here' | 'still_broken' | 'works_now', reportId: string | null) =>
+    attempt(async () => { const r = await api.confirm(m.id, { kind, reportId }); Object.assign(m, statusOf(r.status, null)); }, m.id),
+  outcome: (m: Machine, loadId: string | null, set: Setting, result: 'soaking' | 'damp' | 'dry' | 'too_hot' | 'dirty' | 'clean') =>
+    attempt(() => api.outcome(m.id, { loadId, setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : null, result }), m.id),
+  /** Starts the load on the server; returns the server's load, or an error message. */
+  async startLoad(m: Machine, set: Setting): Promise<ApiLoad | string> {
+    try { return await api.startLoad({ machineId: m.id, setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : 0 }); } catch (e) { return message(e); }
+  },
+  updateLoad: (loadId: string, body: { addMin: number } | { cancel: true }) => attempt(() => api.updateLoad(loadId, body)),
+  saveDevice: () => { if (S.source === 'live') api.saveDevice({ homeRoomId: S.home, notifications: { cycleDone: S.prefs.cycleDone, reportedFixed: S.prefs.fixed } }).catch(() => { /* settings also stay on this device */ }); },
+};
+
+/** The load sheet's choices in the API's words. */
+export function toProfile(L: LoadPrefs): LoadProfile {
+  const low = (s: string) => s.toLowerCase() as never;
+  return { need: L.need === 'Wash' ? 'wash' : L.need === 'Dry' ? 'dry' : 'wash_dry', thickness: low(L.thick), fabric: low(L.fabric), size: low(L.full), colors: low(L.colors), avoidShrink: L.avoid };
+}
