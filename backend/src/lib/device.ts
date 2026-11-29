@@ -32,6 +32,6 @@ export function hashDeviceId(
   }
 
   return createHmac("sha256", secret)
-    .update(normalized)
+    .update("device:" + normalized)
     .digest("hex");
 }

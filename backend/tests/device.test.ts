@@ -45,3 +45,31 @@ describe("device identification", () => {
     ).toThrow();
   });
 });
+
+describe("Device hash compatibility", () => {
+  it("matches the infrastructure device hash format", async () => {
+    const { createHmac } = await import("node:crypto");
+
+    const expected = createHmac("sha256", SECRET)
+      .update("device:" + ID)
+      .digest("hex");
+
+    expect(hashDeviceId(ID, SECRET)).toBe(expected);
+  });
+
+  it("normalizes uppercase UUIDs before hashing", () => {
+    expect(hashDeviceId(ID.toUpperCase(), SECRET))
+      .toBe(hashDeviceId(ID, SECRET));
+  });
+
+  it("separates device and IP hash namespaces", async () => {
+    const { createHmac } = await import("node:crypto");
+
+    const ipNamespaceHash = createHmac("sha256", SECRET)
+      .update("ip:" + ID)
+      .digest("hex");
+
+    expect(hashDeviceId(ID, SECRET))
+      .not.toBe(ipNamespaceHash);
+  });
+});
