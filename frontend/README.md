@@ -21,7 +21,7 @@ Needs Node.js 20.19+ or 22.12+.
 ```sh
 cd frontend
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5175
 ```
 
 With no API URL set, it runs on sample data (Hedrick Summit follows the wireframes; the other rooms are made up). To use the backend, copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL` to the API Gateway URL. If the API can't be reached, the app says so in the side panel and keeps the sample data.

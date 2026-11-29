@@ -8,7 +8,10 @@ const COLS: [number, [number, number][]][] = [
   [188, [[19, 20], [21, 22], [23, 24]]], [226, [[25, 26], [27, 28], [29, 30]]], [290, [[31, 32], [33, 34], [35, 36], [37, 38], [39, 40]]],
 ];
 const ROWS_Y = [58, 106, 154, 202, 250];
-const FILL = { free: '#A9D37F', inuse: '#3A3A3A', caution: '#F4CF4A', out: '#E8785C', unconf: '#FFFFFF' };
+const FILL = { free: 'var(--green)', inuse: '#3A3A3A', caution: 'var(--amber)', out: 'var(--coral)', unconf: '#FFFFFF' };
+// Free machines take their kind's color (matching the Washers / Dryers cards); problems keep the status color.
+const fillFor = (m: Machine, c: keyof typeof FILL) => c === 'free' && m.kind === 'dryer' ? 'var(--blue)' : FILL[c];
+const KEY: [string, string][] = [['Free washer', 'var(--green)'], ['Free dryer', 'var(--blue)'], ['In use', '#3A3A3A'], ['Caution', 'var(--amber)'], ['Broken', 'var(--coral)']];
 
 const POS: [number, number, number][] = [];
 for (const [x, pairs] of COLS) pairs.forEach((p, i) => { POS.push([p[0], x, ROWS_Y[i]]); POS.push([p[1], x, ROWS_Y[i] + 22]); });
@@ -19,7 +22,7 @@ function Label({ t, x, y, w }: { t: string; x: number; y: number; w: number }) {
 }
 
 export function FloorMap({ roomId, selected, onPick }: { roomId: string; selected?: string; onPick?: (m: Machine) => void }) {
-  return (
+  return (<>
     <svg className="floormap" viewBox="0 0 330 360" role="group" aria-label="Floor map of Hedrick Summit">
       {[22, 130, 238].map(x => <Label key={x} t="Folding" x={x} y={6} w={80} />)}
       {([['Aisle 1', 61], ['Aisle 2', 170], ['Aisle 3', 274]] as const).map(([t, x]) => <text key={t} x={x} y="46" textAnchor="middle" className="ma">{t}</text>)}
@@ -33,11 +36,12 @@ export function FloorMap({ roomId, selected, onPick }: { roomId: string; selecte
         return (
           <g key={n} className="cell" role="button" tabIndex={0} aria-label={`${mName(m)}, ${tileLabel(m)}`} onClick={() => onPick && onPick(m)} onKeyDown={e => { if (e.key === 'Enter' && onPick) onPick(m); }}>
             {sel ? <rect x={x - 4} y={y - 4} width="40" height="28" rx="9" fill="none" stroke="#111" strokeWidth="2.5" /> : null}
-            <rect x={x} y={y} width="32" height="20" rx="6" fill={FILL[c]} stroke={c === 'unconf' ? 'rgba(17,17,17,.55)' : 'none'} strokeDasharray={c === 'unconf' ? '3 2' : undefined} />
+            <rect x={x} y={y} width="32" height="20" rx="6" style={{ fill: fillFor(m, c) }} stroke={c === 'unconf' ? 'rgba(17,17,17,.55)' : 'none'} strokeDasharray={c === 'unconf' ? '3 2' : undefined} />
             <text x={x + 16} y={y + 14} textAnchor="middle" className={'mn' + (c === 'inuse' ? ' w' : '')}>{n}</text>
           </g>
         );
       })}
     </svg>
-  );
+    <div className="legend mapkey">{KEY.map(([l, c]) => <span key={l}><i style={{ background: c }} />{l}</span>)}</div>
+  </>);
 }

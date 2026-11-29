@@ -35,7 +35,7 @@ function Dial({ kind, set, onSet, onStart }: { kind: Kind; set: Setting; onSet: 
           onPointerMove={e => { if (drag.current) pick(e); }} onPointerUp={() => { drag.current = false; }}>
           <circle cx="100" cy="100" r="100" fill="#E6E6E6" /><circle cx="100" cy="100" r="92" fill="none" stroke="rgba(17,17,17,.08)" strokeWidth="16" />
           <path d={`M${x1} ${y1} A92 92 0 0 1 ${x2} ${y2}`} stroke="#111" strokeWidth="16" fill="none" />{ticks}
-          <circle cx={kx} cy={ky} r="10" fill="#F4CF4A" stroke="#111" strokeWidth="2.5" />
+          <circle cx={kx} cy={ky} r="10" style={{ fill: 'var(--yellow)' }} stroke="#111" strokeWidth="2.5" />
         </svg>
         <button type="button" className="dial-start" onClick={onStart}><b>Start</b><span>{shortSetting(kind, set)}</span></button>
         {opts.map(([k, l], i) => <button type="button" key={k} className={'dial-opt p' + i + (set.heat === k ? ' sel' : '')} aria-pressed={set.heat === k ? 'true' : 'false'} onClick={() => onSet({ ...set, heat: k })}>{l}</button>)}

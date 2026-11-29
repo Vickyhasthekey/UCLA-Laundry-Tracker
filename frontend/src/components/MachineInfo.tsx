@@ -28,7 +28,7 @@ export function WhatWorked({ m }: { m: Machine }) {
         return (
           <div className="wrow" key={r.heat}>
             <div className="wl"><b>{HEAT_LABEL[r.heat]}</b><span>{rowSub(m.kind, r)}</span></div>
-            <div className="bar"><i style={{ width: `${Math.round(ratio * 100)}%`, background: ratio >= 0.75 ? '#111' : '#E8785C' }} /></div>
+            <div className="bar"><i style={{ width: `${Math.round(ratio * 100)}%`, background: ratio >= 0.75 ? 'var(--green)' : 'var(--coral)' }} /></div>
             <div className="wv">{r.d ? `${r.n}/${r.d}` : '–'}</div>
           </div>
         );
@@ -57,18 +57,18 @@ export function History({ m }: { m: Machine }) {
           {data.map((d, i) => {
             const n = d.filter(x => x !== 'n').length, p = d.filter(x => x === 'p').length, x = 64 + i * step + (step - dot) / 2;
             if (!n) return <rect key={i} x={x} y="45" width={dot} height="3" rx="1.5" fill="rgba(17,17,17,.12)" />;
-            return <g key={i}><rect x={x} y={48 - n * 11} width={dot} height={n * 11} rx="3" fill="#A9D37F" />{p ? <rect x={x} y={48 - n * 11} width={dot} height={p * 8} rx="3" fill="#E8785C" /> : null}</g>;
+            return <g key={i}><rect x={x} y={48 - n * 11} width={dot} height={n * 11} rx="3" style={{ fill: 'var(--green)' }} />{p ? <rect x={x} y={48 - n * 11} width={dot} height={p * 8} rx="3" style={{ fill: 'var(--coral)' }} /> : null}</g>;
           })}
           {lab.map((l, ri) => (
             <g key={l}><text x="0" y={70 + ri * 20} className="hl">{l}</text>
               {data.map((d, i) => {
                 const k = d[ri], cx = 64 + i * step + step / 2, cy = 66 + ri * 20;
-                return k === 'n' ? <circle key={i} cx={cx} cy={cy} r={dot / 2 - 0.6} fill="none" stroke="rgba(17,17,17,.25)" strokeWidth="1.2" /> : <circle key={i} cx={cx} cy={cy} r={dot / 2} fill={k === 'w' ? '#A9D37F' : '#E8785C'} />;
+                return k === 'n' ? <circle key={i} cx={cx} cy={cy} r={dot / 2 - 0.6} fill="none" stroke="rgba(17,17,17,.25)" strokeWidth="1.2" /> : <circle key={i} cx={cx} cy={cy} r={dot / 2} style={{ fill: k === 'w' ? 'var(--green)' : 'var(--coral)' }} />;
               })}
             </g>
           ))}
         </svg>
-        <div className="legend"><span><i style={{ background: '#A9D37F' }} />Worked</span><span><i style={{ background: '#E8785C' }} />Problem</span><span><i className="o" />None</span></div>
+        <div className="legend"><span><i style={{ background: 'var(--green)' }} />Worked</span><span><i style={{ background: 'var(--coral)' }} />Problem</span><span><i className="o" />None</span></div>
       </div>
     </div>
   );
