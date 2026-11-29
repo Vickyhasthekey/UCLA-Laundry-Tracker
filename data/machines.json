@@ -1,0 +1,38 @@
+[
+  {
+    "code": "rw15",
+    "roomId": "r-demo",
+    "label": "Washer 15",
+    "type": "washer",
+    "status": "unknown",
+    "reason": "No recent reports",
+    "lastReportAt": null
+  },
+  {
+    "code": "rw16",
+    "roomId": "r-demo",
+    "label": "Washer 16",
+    "type": "washer",
+    "status": "unknown",
+    "reason": "No recent reports",
+    "lastReportAt": null
+  },
+  {
+    "code": "rd15",
+    "roomId": "r-demo",
+    "label": "Dryer 15",
+    "type": "dryer",
+    "status": "unknown",
+    "reason": "No recent reports",
+    "lastReportAt": null
+  },
+  {
+    "code": "rd16",
+    "roomId": "r-demo",
+    "label": "Dryer 16",
+    "type": "dryer",
+    "status": "unknown",
+    "reason": "No recent reports",
+    "lastReportAt": null
+  }
+]

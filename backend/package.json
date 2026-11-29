@@ -1,0 +1,29 @@
+{
+  "name": "laundry-tracker-backend",
+  "version": "1.0.0",
+  "description": "Lambda handlers (Node.js/TypeScript): - Endpoints: rooms, room machines, machine by code, create report, undo report, health - The status function: computes Works / Caution / Broken / Unknown from recent reports - Rate limiting - The seed script that loads `../data/` into DynamoDB",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "build": "tsc",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "dev": "tsx watch src/local.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1179.0",
+    "@aws-sdk/lib-dynamodb": "^3.1179.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}
