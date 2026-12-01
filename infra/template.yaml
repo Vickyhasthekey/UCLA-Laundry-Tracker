@@ -1,3 +1,5 @@
+# Base for the existing Python demo. reporting.py derives a Node.js candidate
+# template with Grace's routes/IAM, without changing the public demo stack.
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Laundry Tracker development infrastructure with isolated integration demo and replaceable backend
@@ -136,7 +138,7 @@ Resources:
   Backend:
     Type: AWS::Serverless::Function
     Properties:
-      # Member C's isolated smoke demo. Swap only after B supplies a contract.
+      # Existing demo only. Use reporting.py for Grace's pinned backend.
       CodeUri: demo/backend/
       Handler: app.handler
       Environment:

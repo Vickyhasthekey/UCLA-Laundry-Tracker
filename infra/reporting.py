@@ -1,0 +1,160 @@
+"""Prepare or deploy Grace's pinned backend without merging teammates' folders.
+
+uv run --with boto3 --with 'botocore[crt]' --with pyyaml infra/reporting.py --prepare-only
+Add --deploy to deploy the isolated development stack (billable resources).
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import uuid
+
+import boto3
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACTS = ROOT / 'infra/.artifacts'
+LOCK = ROOT / 'infra/backend-source.json'
+STACK = 'laundry-reporting-dev'
+REGION = 'us-east-2'
+
+
+class TemplateLoader(yaml.SafeLoader):
+    pass
+
+
+def intrinsic(loader, tag, node):
+    value = (loader.construct_scalar(node) if isinstance(node, yaml.ScalarNode)
+             else loader.construct_sequence(node) if isinstance(node, yaml.SequenceNode)
+             else loader.construct_mapping(node))
+    key = tag if tag == 'Ref' else 'Fn::' + tag
+    if tag == 'GetAtt' and isinstance(value, str):
+        value = value.split('.', 1)
+    return {key: value}
+
+
+TemplateLoader.add_multi_constructor('!', intrinsic)
+
+
+def template_for(artifact):
+    """Overlay only compute, routes and documented IAM additions; retain all data keys."""
+    template = yaml.load((ROOT / 'infra/template.yaml').read_text(), Loader=TemplateLoader)
+    template['Description'] = 'Isolated reporting integration environment using the pinned Member B backend'
+    template['Metadata']['com.aws.cloudformation.Context']['ref'] = 'docs/backend-integration.md'
+    backend = template['Resources']['Backend']['Properties']
+    backend.update(Runtime='nodejs22.x', CodeUri=str(artifact), Handler='index.handler', Timeout=20, MemorySize=256)
+    statements = backend['Policies'][0]['Statement']
+    # These additional operations are explicitly required in B's docs/api.md.
+    statements[0]['Action'] = ['dynamodb:Scan', 'dynamodb:GetItem']
+    statements[1]['Action'] = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:UpdateItem']
+    statements[2]['Action'] = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem']
+    routes = [('Health', 'GET', '/health'), ('Rooms', 'GET', '/rooms'),
+              ('Machines', 'GET', '/rooms/{roomId}/machines'),
+              ('MachineDetail', 'GET', '/machines/{code}'),
+              ('CreateReport', 'POST', '/machines/{code}/reports'),
+              ('UndoReport', 'DELETE', '/reports/{id}')]
+    backend['Events'] = {name: {'Type': 'HttpApi', 'Properties': {'ApiId': {'Ref': 'Api'}, 'Path': path, 'Method': method}}
+                         for name, method, path in routes}
+    return template
+
+
+def run(command, cwd=ROOT, env=None):
+    subprocess.run(command, cwd=cwd, env=env, check=True)
+
+
+def prepare():
+    lock = json.loads(LOCK.read_text())
+    commit = subprocess.check_output(['git', 'rev-parse', lock['commit'] + '^{commit}'], cwd=ROOT, text=True).strip()
+    if commit != lock['commit']:
+        raise ValueError('Backend source must be pinned to a full commit hash')
+    source = ARTIFACTS / commit
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    if not source.exists():
+        with tempfile.TemporaryDirectory(prefix='laundry-backend-') as temporary:
+            archive = Path(temporary) / 'source.tar'
+            run(['git', 'archive', '--format=tar', '--output', str(archive), commit, 'backend', 'data', 'docs/api.md'])
+            destination = Path(temporary) / 'source'
+            destination.mkdir()
+            with tarfile.open(archive) as package:
+                package.extractall(destination, filter='data')
+            shutil.copytree(destination, source)
+    backend = source / 'backend'
+    run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=backend)
+    run(['npm', 'run', 'typecheck'], cwd=backend)
+    run(['npm', 'test'], cwd=backend)
+    run(['npm', 'run', 'package:lambda'], cwd=backend)
+    artifact = backend / 'build/lambda'
+    if not (artifact / 'index.js').is_file():
+        raise ValueError('Missing packaged Lambda handler')
+    generated = ARTIFACTS / 'reporting-template.json'
+    generated.write_text(json.dumps(template_for(artifact), indent=2) + '\n')
+    run(['sam', 'validate', '--lint', '-t', str(generated), '--region', REGION])
+    print('Prepared backend commit:', commit)
+    return source, generated, commit
+
+
+def outputs_for(cf):
+    return {item['OutputKey']: item['OutputValue'] for item in cf.describe_stacks(StackName=STACK)['Stacks'][0]['Outputs']}
+
+
+def deploy(source, generated, commit, profile):
+    session = boto3.Session(profile_name=profile, region_name=REGION)
+    identity = session.client('sts').get_caller_identity()
+    plan = session.client('freetier').get_account_plan_state()
+    print('Project plan:', plan['accountPlanType'])
+    cf = session.client('cloudformation')
+    existing = any(stack['StackName'] == STACK and stack['StackStatus'] != 'DELETE_COMPLETE'
+                   for page in cf.get_paginator('list_stacks').paginate() for stack in page['StackSummaries'])
+    origin = outputs_for(cf)['WebsiteUrl'] if existing else 'http://localhost:8000'
+    env = {**os.environ, 'AWS_PROFILE': profile, 'AWS_DEFAULT_REGION': REGION, 'AWS_REGION': REGION, 'SAM_CLI_TELEMETRY': '0'}
+    command = ['sam', 'deploy', '--template-file', str(generated), '--stack-name', STACK,
+               '--region', REGION, '--profile', profile, '--resolve-s3', '--capabilities', 'CAPABILITY_IAM',
+               '--no-confirm-changeset', '--no-fail-on-empty-changeset', '--parameter-overrides']
+    run(command + ['AllowedOrigin=' + origin], env=env)
+    outputs = outputs_for(cf)
+    if outputs['WebsiteUrl'] != origin:
+        run(command + ['AllowedOrigin=' + outputs['WebsiteUrl']], env=env)
+    # B's seed verifies project identity + Region and refuses conflicting machine codes.
+    # Temporary credentials go only to the child process; never print or persist them.
+    credentials = session.get_credentials().get_frozen_credentials()
+    seed_env = {**env, 'AWS_ACCESS_KEY_ID': credentials.access_key,
+                'AWS_SECRET_ACCESS_KEY': credentials.secret_key,
+                'AWS_SESSION_TOKEN': credentials.token or '',
+                'SEED_AWS_ACCOUNT_ID': identity['Account'], 'SEED_AWS_REGION': REGION,
+                'ROOMS_TABLE': outputs['RoomsTable'], 'MACHINES_TABLE': outputs['MachinesTable']}
+    # The JS default provider may prefer a named profile over explicit env creds.
+    seed_env.pop('AWS_PROFILE', None)
+    seed_env.pop('AWS_DEFAULT_PROFILE', None)
+    run(['npm', 'run', 'seed', '--', '--apply', '--confirm-demo'], cwd=source / 'backend', env=seed_env)
+    with tempfile.TemporaryDirectory(prefix='laundry-reporting-site-') as temporary:
+        site = Path(temporary) / 'site'
+        shutil.copytree(ROOT / 'infra/reporting-frontend', site)
+        (site / 'config.js').write_text('window.API_BASE_URL = ' + json.dumps(outputs['ApiUrl']) + ';\n')
+        run(['aws', 's3', 'sync', str(site), 's3://' + outputs['WebsiteBucket'], '--cache-control', 'max-age=0,no-cache'], env=env)
+    session.client('cloudfront').create_invalidation(DistributionId=outputs['DistributionId'], InvalidationBatch={
+        'Paths': {'Quantity': 1, 'Items': ['/*']}, 'CallerReference': uuid.uuid4().hex})
+    state = {key: value for key, value in outputs.items() if 'Secret' not in key}
+    state.update(StackName=STACK, Region=REGION, BackendCommit=commit)
+    (ROOT / 'infra/reporting-state.json').write_text(json.dumps(state, indent=2) + '\n')
+    print('Reporting API:', outputs['ApiUrl'])
+    print('Reporting test page:', outputs['WebsiteUrl'])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument('--prepare-only', action='store_true')
+    action.add_argument('--deploy', action='store_true')
+    parser.add_argument('--profile', default='laundry-dev')
+    args = parser.parse_args()
+    source, generated, commit = prepare()
+    if args.deploy:
+        deploy(source, generated, commit, args.profile)
+
+
+if __name__ == '__main__':
+    main()

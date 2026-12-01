@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laundry reporting integration</title>
+<style>
+body{font:17px system-ui;max-width:720px;margin:32px auto;padding:0 20px;color:#16334b;background:#f5f8fc}aside{padding:16px;background:#fff1bb;border-radius:8px}label{display:block;margin:16px 0 6px}select,button{font:inherit;width:100%;padding:12px;border-radius:8px;border:1px solid #9aafc1}button{background:#225d95;color:#fff;margin-top:12px}button:disabled{opacity:.5}article{background:white;padding:16px;border-radius:8px;margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}#message{min-height:30px}
+</style>
+<h1>Reporting integration test</h1>
+<aside>Development test page using Grace’s backend and demo inventory. This is not the final student frontend. No WASH live availability or AI features are connected.</aside>
+<label for="room">Room</label><select id="room" disabled></select>
+<label for="machine">Machine</label><select id="machine" disabled></select>
+<article><strong>Current machine status</strong><pre id="status">Loading…</pre></article>
+<form id="form">
+<label for="outcome">Report outcome</label><select id="outcome"><option value="problem">Problem</option><option value="worked_fine">Worked fine</option></select>
+<label id="choiceLabel" for="choice">Symptom</label><select id="choice"></select>
+<button id="submit" disabled>Submit report</button>
+</form>
+<button id="undo" disabled>Undo my last report</button><button id="refresh" disabled>Refresh from server</button>
+<p id="message" role="status" aria-live="polite"></p>
+<h2>Recent active reports</h2><section id="reports"></section>
+<script src="config.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+let device=localStorage.getItem('laundry-reporting-device');if(!device){device=crypto.randomUUID();localStorage.setItem('laundry-reporting-device',device);}
+let machines=[],lastReport=localStorage.getItem('laundry-reporting-last-report'),requestVersion=0;
+const symptoms={washer:['wont_start','wont_drain','clothes_still_dirty','leaking','unusual_noise'],dryer:['wont_start','no_heat','clothes_still_wet','overheating','unusual_noise']};
+const settings={washer:['cold','warm','hot','delicate','normal'],dryer:['low_heat','medium_heat','high_heat','no_heat']};
+const message=text=>el('message').textContent=text;
+function list(id,items,value,label){el(id).replaceChildren(...items.map(item=>{const option=document.createElement('option');option.value=item[value];option.textContent=item[label];return option;}));el(id).disabled=!items.length;}
+async function api(path,method='GET',body){const headers={'X-Device-Id':device};if(body)headers['Content-Type']='application/json';const response=await fetch(window.API_BASE_URL+path,{method,headers,body:body?JSON.stringify(body):undefined});const result=await response.json();if(!response.ok)throw Error(result.error?.message||'Request failed');return result;}
+function choices(){const type=machines.find(m=>m.code===el('machine').value)?.type||'washer';const success=el('outcome').value==='worked_fine';el('choiceLabel').textContent=success?'Setting':'Symptom';const values=(success?settings:symptoms)[type];list('choice',values.map(value=>({value,label:value.replaceAll('_',' ')})),'value','label');}
+async function detail(){const version=++requestVersion;const code=el('machine').value;if(!code){el('status').textContent='No machine selected';el('reports').replaceChildren();return;}const result=await api('/machines/'+encodeURIComponent(code));if(version!==requestVersion)return;el('status').textContent=result.machine.status+' — '+result.machine.reason;el('reports').replaceChildren(...result.recentReports.map(report=>{const card=document.createElement('article');card.textContent=[report.outcome,report.symptom||report.setting,report.createdAt].join(' · ');return card;}));}
+async function room(){el('submit').disabled=true;el('refresh').disabled=true;el('machine').replaceChildren();requestVersion++;const result=await api('/rooms/'+encodeURIComponent(el('room').value)+'/machines');machines=result.machines;list('machine',machines,'code','label');choices();el('submit').disabled=!machines.length;el('refresh').disabled=!machines.length;await detail();}
+function busy(value){for(const id of ['room','machine','outcome','choice','submit','refresh'])el(id).disabled=value;el('undo').disabled=value||!lastReport;}
+el('room').onchange=()=>room().catch(error=>message(error.message));el('machine').onchange=()=>{choices();detail().catch(error=>message(error.message));};el('outcome').onchange=choices;el('refresh').onclick=()=>detail().catch(error=>message(error.message));
+el('form').onsubmit=async event=>{event.preventDefault();busy(true);let saved=false;try{const outcome=el('outcome').value;const body={outcome,honeypot:''};body[outcome==='problem'?'symptom':'setting']=el('choice').value;const result=await api('/machines/'+encodeURIComponent(el('machine').value)+'/reports','POST',body);saved=true;lastReport=result.report.id;localStorage.setItem('laundry-reporting-last-report',lastReport);message('Report saved.');await detail();}catch(error){message(saved?'Report saved, but refreshing failed. Try Refresh from server.':error.message);}finally{busy(false);}};
+el('undo').onclick=async()=>{busy(true);let undone=false;try{await api('/reports/'+encodeURIComponent(lastReport),'DELETE');undone=true;lastReport=null;localStorage.removeItem('laundry-reporting-last-report');message('Report undone. Submission cooldown still applies.');await detail();}catch(error){message(undone?'Report undone, but refreshing failed.':error.message);}finally{busy(false);}};
+(async()=>{const result=await api('/rooms');list('room',result.rooms,'roomId','name');if(result.rooms.length)await room();else message('No rooms seeded yet.');el('undo').disabled=!lastReport;})().catch(error=>message(error.message));
+</script>
+</html>

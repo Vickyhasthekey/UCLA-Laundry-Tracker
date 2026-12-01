@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 deployment-state.json
 verification-results.json
+.artifacts/
+reporting-state.json
+reporting-results.json

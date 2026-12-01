@@ -1,5 +1,9 @@
 # Verified Member C deployment
 
+Update November 30: Grace's backend is now deployed and tested in a separate
+candidate stack. See [backend integration](backend-integration.md) for the new
+API, test page and verification results. The original demo below remains intact.
+
 Verified November 24, 2026 (America/Los_Angeles).
 
 - Website: https://d3bvrtwy8zl95x.cloudfront.net
