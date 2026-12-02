@@ -1,0 +1,13 @@
+[
+  {
+    "roomId": "hedrick-summit",
+    "machineNumber": 13,
+    "type": "washer",
+    "washMachineId": "IKW644",
+    "source": "user-confirmed",
+    "reportedOn": "2026-12-02",
+    "apiMachineCode": null,
+    "washLocationCode": null,
+    "mappingNote": "Demo hs-13 is currently typed as dryer. Reconcile physical numbering before assigning an API code; WASH location and Bluetooth identifiers are not yet known."
+  }
+]
