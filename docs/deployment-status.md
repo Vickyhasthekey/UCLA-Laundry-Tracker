@@ -1,5 +1,8 @@
 # Verified Member C deployment
 
+Update December 1: the teammate white-cards React frontend is connected and
+published to the reporting candidate. See [frontend integration](frontend-integration.md).
+
 Update November 30: Grace's backend is now deployed and tested in a separate
 candidate stack. See [backend integration](backend-integration.md) for the new
 API, test page and verification results. The original demo below remains intact.

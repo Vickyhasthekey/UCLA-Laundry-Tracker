@@ -1,0 +1,132 @@
+// Shell: the demo bar, routing between the three views, the live clock and deep links.
+//   #app (default)  student app in a phone frame
+//   #web            the website a QR sticker opens
+//   #admin          staff site
+//   /m/:code        QR sticker for one machine (add ?r=1 to open the report form)
+//   /:room          QR sticker for a room, e.g. /hedrick
+//   ?solo           just the app: no demo bar, phone frame or guide (works with any of the above)
+import { useEffect, useLayoutEffect } from 'react';
+import { S, UI, emit, now, resetAll, banner, useStore, toast } from './store';
+import { I } from './components/ui';
+import { allRooms, byCode, clock, mName, room } from './lib/machines';
+import { apiEnabled } from './lib/api';
+import { syncLive } from './lib/live';
+import * as A from './lib/actions';
+import { AppPhone, WebPhone } from './student/Phones';
+import { Admin } from './admin/Admin';
+import type { Surface } from './types';
+import { Screen } from './student/Screen';
+
+/** Live clock: finish loads, free up other students' machines, deliver alerts. */
+function tick() {
+  const t = now();
+  for (const l of S.loads) if (!l.done && l.endsAt <= t) A.finishLoad(l);
+  for (const m of S.machines) {
+    if (m.status === 'inuse' && !m.mine && m.endsAt && m.endsAt <= t) {
+      Object.assign(m, { status: 'free', endsAt: null, updatedAt: t });
+      if (S.watch[m.id]) { S.notices.push({ title: `${mName(m)} is free`, body: room(m.room).name, machineId: m.id }); delete S.watch[m.id]; }
+    }
+  }
+  if (UI.surface === 'app' && S.notices.length && !UI.banner && !UI.lock) { banner(S.notices.shift()!); return; }
+  emit();
+}
+
+/** Opens a machine or room from the address (QR stickers). Returns false if the code isn't loaded yet. */
+function deepLink(): boolean {
+  const path = location.pathname.replace(/\/+$/, '');
+  const qs = new URLSearchParams(location.search);
+  const mm = path.match(/\/m\/([^/]+)$/);
+  const code = mm ? decodeURIComponent(mm[1]) : qs.get('m');
+  if (code) {
+    const m = byCode(code); if (!m) return false;
+    const k = Date.now();
+    UI.surface = 'web'; UI.web.room = m.room;
+    UI.web.stack = [{ screen: 'machine', id: m.id, k }];
+    if (qs.get('r') === '1') UI.web.stack.push({ screen: 'report', id: m.id, k: k + 1 });
+    return true;
+  }
+  const slug = path.split('/').filter(Boolean)[0];
+  const r = slug && allRooms().find(x => x.slug === slug);
+  if (r) { UI.surface = 'web'; UI.web.room = r.id; UI.web.stack = []; }
+  return true;
+}
+
+function route() {
+  const h = location.hash.replace('#', '');
+  UI.surface = (h === 'web' || h === 'admin' ? h : 'app') as Surface;
+  UI.sheet = null; UI.pop = null; UI.modal = null; emit();
+}
+
+const SOLO = new URLSearchParams(location.search).has('solo');
+
+function fit() {
+  const s = SOLO || innerWidth <= 600 ? 1 : Math.max(0.62, Math.min(1, (innerHeight - 120) / 852));
+  document.documentElement.style.setProperty('--scale', s.toFixed(3));
+  const hb = document.querySelector<HTMLElement>('.pbar'); if (hb) document.documentElement.style.setProperty('--hdr', hb.offsetHeight + 'px');
+}
+
+const GUIDE: Record<'app' | 'web', string[]> = {
+  app: ['Pick a home room, then tap a green washer or dryer.', 'Turn the dial (or tap a setting) and tap Start. The timer runs live.', 'Tap “Finish my loads” up top to skip ahead, then answer “How dry?”.', 'Report a problem on any machine, open Admin, and mark it fixed. The alert lands back here.', 'Tap Clothes tips (AI) on a free machine for settings that worked here.'],
+  web: ['This is the page a QR sticker in the laundry room opens. No install.', 'Tap a machine to see its page. Reporting and Start work here too.', 'Alerts point people to the app.'],
+};
+function Guide({ sf }: { sf: 'app' | 'web' }) {
+  const live = UI.live;
+  const server = !apiEnabled ? 'Sample data: no API set (VITE_API_BASE_URL).'
+    : live.state === 'ok' ? `Live data from the team API: ${live.machines} machines.`
+    : live.state === 'loading' ? 'Connecting to the team API…'
+    : `Couldn’t reach the team API (${live.error}). Please retry; sample data is not substituted.`;
+  return (
+    <aside className="guide" aria-label="How to try it">
+      <h2>{sf === 'web' ? 'QR website' : 'Try it'}</h2>
+      <ol>{(apiEnabled ? ['Choose the demo room and open a washer or dryer.', 'Tap Report, choose an outcome and an option, then send.', 'Your report is saved on the server. You can undo your own report in Recent reports.', 'Timers, AI tips and the Admin view are previews; live availability is not connected.'] : GUIDE[sf]).map(g => <li key={g}>{g}</li>)}</ol>
+      <p className="note">{server}</p>
+      {UI.live.state === 'ok' ? null : <p className="note">Hedrick Summit follows the wireframes; the other sample rooms are made up. Changes stay in this browser until you reset.</p>}
+    </aside>
+  );
+}
+
+export default function App() {
+  useStore();
+  useEffect(() => {
+    const pending = !deepLink();
+    if (location.hash) route(); else emit();
+    window.addEventListener('hashchange', route);
+    window.addEventListener('resize', fit);
+    const timer = setInterval(tick, 1000);
+    // API machines arrive after the first paint; a sticker for one of them opens once they do.
+    syncLive().then(() => { if (pending && !deepLink()) toast('That machine code isn’t in the list.'); emit(); });
+    return () => { window.removeEventListener('hashchange', route); window.removeEventListener('resize', fit); clearInterval(timer); };
+  }, []);
+  useLayoutEffect(fit);
+
+  const sf = UI.surface, running = S.loads.filter(l => !l.done).length;
+  if (apiEnabled && UI.live.state !== 'ok') return <main className="stage"><div className="phone-wrap"><div className="phone"><Screen dark><h1 className="title48 light">UCLA<br />Laundry Tracker</h1><div className="px24">{UI.live.state === 'error' ? <><p role="alert">{UI.live.error}</p><button className="btn b-yellow" onClick={() => syncLive()}>Retry connection</button></> : <p role="status">Loading laundry rooms…</p>}</div></Screen></div></div></main>;
+  if (SOLO) return sf === 'admin' ? <Admin /> : (
+    <main className="solo"><div className={'phone' + (sf === 'web' ? ' web' : '')}>{sf === 'web' ? <WebPhone /> : <AppPhone />}</div></main>
+  );
+  const views: [Surface, string, string][] = [['app', 'phone', 'Student app'], ['web', 'globe', 'QR website'], ['admin', 'monitor', 'Admin']];
+  return (
+    <>
+      <header className="pbar">
+        <div className="pb-brand"><span className="app-i">{I('washer', 16)}</span><b>UCLA Laundry Tracker</b><em>{apiEnabled ? 'Live reporting · demo inventory' : 'Prototype'}</em></div>
+        <nav className="pb-tabs" aria-label="Prototype views">{views.map(([k, ic, l]) => (
+          <a key={k} href={'#' + k} aria-label={l} className={sf === k ? 'on' : ''} aria-current={sf === k ? 'page' : undefined}>{I(ic, 16)}<span>{l}</span></a>))}
+        </nav>
+        <div className="pb-demo">
+          <span className="clock" title="Prototype clock">{I('timer', 15)}{clock(now())}</span>
+          <button type="button" disabled={apiEnabled} onClick={() => { S.clock += 5 * 60e3; emit(); }} title="Move the clock forward 5 minutes">+5 min</button>
+          <button type="button" className="fin" onClick={A.finishAll} title="End every running timer now" aria-label={'Finish my loads' + (running ? ` (${running})` : '')}>{I('forward', 15)}<span className="lbl-long">Finish my loads{running ? ` (${running})` : ''}</span></button>
+          <button type="button" className="ic-only" onClick={resetAll} title="Reset demo data" aria-label="Reset demo data">{I('reset', 15)}</button>
+        </div>
+      </header>
+      <main className={'stage s-' + sf}>
+        {sf === 'admin' ? <><p className="px24">Local design preview only. Staff actions are not connected to the backend.</p><Admin /></> : (
+          <>
+            <div className="phone-wrap"><div className={'phone' + (sf === 'web' ? ' web' : '')}>{sf === 'web' ? <WebPhone /> : <AppPhone />}</div></div>
+            <Guide sf={sf} />
+          </>
+        )}
+      </main>
+    </>
+  );
+}

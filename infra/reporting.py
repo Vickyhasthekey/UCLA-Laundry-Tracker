@@ -101,7 +101,7 @@ def outputs_for(cf):
     return {item['OutputKey']: item['OutputValue'] for item in cf.describe_stacks(StackName=STACK)['Stacks'][0]['Outputs']}
 
 
-def deploy(source, generated, commit, profile):
+def deploy(source, generated, commit, profile, publish_test_page=False):
     session = boto3.Session(profile_name=profile, region_name=REGION)
     identity = session.client('sts').get_caller_identity()
     plan = session.client('freetier').get_account_plan_state()
@@ -130,13 +130,15 @@ def deploy(source, generated, commit, profile):
     seed_env.pop('AWS_PROFILE', None)
     seed_env.pop('AWS_DEFAULT_PROFILE', None)
     run(['npm', 'run', 'seed', '--', '--apply', '--confirm-demo'], cwd=source / 'backend', env=seed_env)
-    with tempfile.TemporaryDirectory(prefix='laundry-reporting-site-') as temporary:
-        site = Path(temporary) / 'site'
-        shutil.copytree(ROOT / 'infra/reporting-frontend', site)
-        (site / 'config.js').write_text('window.API_BASE_URL = ' + json.dumps(outputs['ApiUrl']) + ';\n')
-        run(['aws', 's3', 'sync', str(site), 's3://' + outputs['WebsiteBucket'], '--cache-control', 'max-age=0,no-cache'], env=env)
-    session.client('cloudfront').create_invalidation(DistributionId=outputs['DistributionId'], InvalidationBatch={
-        'Paths': {'Quantity': 1, 'Items': ['/*']}, 'CallerReference': uuid.uuid4().hex})
+    # Backend updates must not overwrite the integrated React frontend.
+    if not existing or publish_test_page:
+        with tempfile.TemporaryDirectory(prefix='laundry-reporting-site-') as temporary:
+            site = Path(temporary) / 'site'
+            shutil.copytree(ROOT / 'infra/reporting-frontend', site)
+            (site / 'config.js').write_text('window.API_BASE_URL = ' + json.dumps(outputs['ApiUrl']) + ';\n')
+            run(['aws', 's3', 'sync', str(site), 's3://' + outputs['WebsiteBucket'], '--cache-control', 'max-age=0,no-cache'], env=env)
+        session.client('cloudfront').create_invalidation(DistributionId=outputs['DistributionId'], InvalidationBatch={
+            'Paths': {'Quantity': 1, 'Items': ['/*']}, 'CallerReference': uuid.uuid4().hex})
     state = {key: value for key, value in outputs.items() if 'Secret' not in key}
     state.update(StackName=STACK, Region=REGION, BackendCommit=commit)
     (ROOT / 'infra/reporting-state.json').write_text(json.dumps(state, indent=2) + '\n')
@@ -150,10 +152,11 @@ def main():
     action.add_argument('--prepare-only', action='store_true')
     action.add_argument('--deploy', action='store_true')
     parser.add_argument('--profile', default='laundry-dev')
+    parser.add_argument('--publish-test-page', action='store_true', help='Explicitly replace the frontend with the minimal API test page')
     args = parser.parse_args()
     source, generated, commit = prepare()
     if args.deploy:
-        deploy(source, generated, commit, args.profile)
+        deploy(source, generated, commit, args.profile, args.publish_test_page)
 
 
 if __name__ == '__main__':

@@ -76,7 +76,7 @@ def main():
     _, cors, _ = request(api + '/reports/test', 'OPTIONS', headers=preflight)
     check('other origin not permitted', not any(key.lower() == 'access-control-allow-origin' for key in cors))
     code, _, body = request(site)
-    check('reporting test page hosted', code == 200 and 'Reporting integration test' in body)
+    check('reporting frontend hosted', code == 200 and ('Reporting integration test' in body or '<title>UCLA Laundry Tracker</title>' in body))
     check('original demo still available', request('https://fq3o8fahel.execute-api.us-east-2.amazonaws.com/health')[0] == 200)
     (ROOT / 'reporting-results.json').write_text(json.dumps({'result': 'PASS', 'checks': checks, 'backendCommit': state['BackendCommit']}, indent=2) + '\n')
 

@@ -1,5 +1,10 @@
 # Reporting backend integration (Member C)
 
+Update December 1: the React frontend now uses A's white-cards design and is
+connected to this API. See [frontend verification](frontend-integration.md).
+The same reporting website URL now serves the React app rather than the minimal
+API test page.
+
 ## Goal and boundary
 
 Deploy and verify Grace's reporting backend independently of the frontend's
@@ -68,7 +73,9 @@ uv run --with boto3 --with 'botocore[crt]' --with pyyaml infra/reporting.py --de
 
 This repeats preparation, verifies identity and current plan, deploys the isolated
 stack, configures CORS for its own CloudFront origin, runs Grace's guarded seed,
-and publishes Member C's minimal reporting/undo test page. This is a new dev
+and publishes the minimal reporting/undo test page on a new stack. On an existing
+stack it preserves the current frontend; --publish-test-page explicitly restores
+the minimal test page. This is a new dev
 environment and uses credits/can incur charges. No production promotion occurs.
 
 The seed checks project identity and Region and rejects conflicting machine

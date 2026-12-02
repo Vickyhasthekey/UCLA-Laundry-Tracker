@@ -5,3 +5,4 @@ verification-results.json
 .artifacts/
 reporting-state.json
 reporting-results.json
+frontend-state.json

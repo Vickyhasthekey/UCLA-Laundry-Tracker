@@ -1,0 +1,165 @@
+// Shared types for the Laundry Tracker frontend.
+
+export type Kind = 'washer' | 'dryer';
+
+// The handoff doc's statuses (working, caution, unconfirmed, under_review, out_of_order),
+// plus inuse for a working machine with a load running (the API's inUseUntil).
+export type Status = 'free' | 'inuse' | 'caution' | 'review' | 'out' | 'unconfirmed' | 'working' | 'unknown';
+
+export type Heat = 'high' | 'medium' | 'low' | 'none' | 'hot' | 'warm' | 'cold' | 'delicate';
+
+export interface Setting { heat: Heat; extra: number }
+
+/** How often a setting worked on one machine: n good loads out of d. */
+export interface Row extends Setting { n: number; d: number }
+
+export type ReportKind = 'worked' | 'problem' | 'broken';
+
+
+export interface MachineReport {
+  id: string;
+  kind: ReportKind;
+  text: string;
+  at: number;
+  same: number;
+  mine: boolean;
+  mineSame?: boolean;
+}
+
+/** One day of history: per setting, whether most loads worked ('w'), had a problem ('p') or none ('n'). */
+export interface HistoryDay { date: string; marks: Partial<Record<Heat, 'w' | 'p'>> }
+
+export interface Issue { text: string; count: number; since: number }
+
+export interface Machine {
+  id: string;
+  room: string;
+  kind: Kind;
+  num: number;
+  /** Short code for QR stickers, opened by /m/:code. */
+  code: string;
+  label?: string;
+  /** True when the machine came from the API rather than the sample data. */
+  live?: boolean;
+  status: Status;
+  loc: string;
+  stack: string | null;
+  rows: Row[];
+  reports: MachineReport[];
+  issue: Issue | null;
+  note: string;
+  backendReason?: string;
+  loads2w: number;
+  updatedAt: number;
+  endsAt: number | null;
+  startedAt?: number | null;
+  fixedAt?: number | null;
+  was?: string | null;
+  confirmedAt?: number;
+  /** Id of the user's own load running on this machine. */
+  mine?: string | null;
+  sameMine?: boolean;
+  /** From GET /machines/{id}: the open report "Still broken / Works now" answers. */
+  openReportId?: string | null;
+  /** From GET /machines/{id}; sample machines draw a generated history instead. */
+  history?: HistoryDay[];
+  /** True once GET /machines/{id} has filled in settings, history and reports. */
+  detailed?: boolean;
+}
+
+export interface Room { id: string; name: string; slug: string; hasMap?: boolean; live?: boolean }
+
+export interface LoadPrefs { need: string; thick: string; fabric: string; full: string; colors: string; avoid: boolean }
+
+export interface Load {
+  id: string;
+  machineId: string;
+  kind: Kind;
+  setting: Setting;
+  startedAt: number;
+  endsAt: number;
+  done: boolean;
+  doneAt?: number;
+  ping: boolean;
+}
+
+export type AdminStatus = 'New' | 'Needs a check' | 'Sent to WASH' | 'Fixed';
+
+export interface AdminReport {
+  id: string;
+  machineId: string;
+  problem: string;
+  details: string;
+  at: number;
+  status: AdminStatus;
+  fromMe?: boolean;
+  setting?: string;
+}
+
+export type Rating = 'soaking' | 'damp' | 'dry' | 'hot' | 'worked' | 'problem';
+
+export interface LoadHistoryItem { kind: Kind; machineId: string; rating: Rating; minutes: number; at: number }
+
+export interface Notice { title: string; body: string; machineId?: string }
+
+export interface State {
+  v: 5;
+  /** 'live' once rooms and machines came from the API. */
+  source: 'sample' | 'live';
+  machines: Machine[];
+  adminReports: AdminReport[];
+  history: LoadHistoryItem[];
+  loads: Load[];
+  home: string | null;
+  viewRoom: string;
+  kindTab: Kind;
+  view: 'grid' | 'map';
+  load: LoadPrefs | null;
+  lastLoad: LoadPrefs | null;
+  watch: Record<string, boolean>;
+  prefs: { cycleDone: boolean; fixed: boolean };
+  clock: number;
+  admin: { signedIn: boolean };
+  notices: Notice[];
+  liveRooms: Room[];
+  onboarded?: boolean;
+  webHome?: string;
+  preset?: Record<string, Setting>;
+  myReports?: string[];
+  lastClothes?: string[];
+}
+
+export type Surface = 'app' | 'web' | 'admin';
+
+export type ScreenName = 'machine' | 'timer' | 'helper' | 'suggest' | 'report';
+
+export interface StackItem {
+  screen: ScreenName;
+  k: number;
+  id?: string;
+  loadId?: string;
+  clothes?: string[];
+  text?: string;
+  avoid?: boolean;
+}
+
+export type SheetType = 'rooms' | 'load' | 'rate' | 'cancel' | 'info' | 'getApp';
+export type InfoTopic = 'refund' | 'wash';
+
+export interface SheetState { type: SheetType; forHome?: boolean; loadId?: string; topic?: InfoTopic }
+
+export type AdminPage = 'inbox' | 'report' | 'rooms';
+
+export interface UIState {
+  surface: Surface;
+  app: { tab: 'room' | 'loads' | 'account'; stack: StackItem[] };
+  web: { stack: StackItem[]; room: string };
+  sheet: SheetState | null;
+  pop: { id: string } | null;
+  toast: { msg: string; id: number } | null;
+  lock: { loadId: string } | null;
+  banner: (Notice & { id: number }) | null;
+  admin: { page: AdminPage; tab: string; room: string; pageNo: number; reportId?: string };
+  modal: { type: 'edit' | 'add' | 'qr'; id?: string } | null;
+  live: { state: 'off' | 'loading' | 'ok' | 'error'; error?: string; machines?: number };
+}
