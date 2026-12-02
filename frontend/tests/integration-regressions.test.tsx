@@ -57,12 +57,20 @@ describe('reviewed frontend regressions stay fixed',()=>{
  });
 });
 describe('selective teammate contributions',()=>{
- it('map demo IDs are separate and its reports never hit the API',async()=>{
-  const {S,A}=await setup();const {mapDemo,MAP_DEMO_ID}=await import('../src/lib/map-demo');const demo=mapDemo();
-  S.machines.push(...demo.machines);S.liveRooms.push(demo.room);const m=demo.machines.find(m=>m.kind==='washer')!;
-  expect(demo.room.demo).toBe(true);expect(demo.room.id).toBe(MAP_DEMO_ID);expect(demo.machines.every(m=>!m.live&&m.id.startsWith('map-demo-'))).toBe(true);
-  expect(A.submitDemo(m,'problem',['wont_start','wont_drain'])).toBe(null);const id=m.reports[0].id;
-  expect(m.reports[0].text).toBe('Won’t start · Won’t drain');A.undoDemo(m,id);expect(m.reports.some(r=>r.id===id)).toBe(false);expect(fetchMock).not.toHaveBeenCalled();
+ it('connects the Hedrick map to API machines without adding a separate local room',async()=>{
+  const {S}=await setup();
+  const machines=Array.from({length:44},(_,i)=>{const n=i+1;return {...machine,roomId:'hedrick-summit',code:`hs-${n}`,label:`${n<=40 && n%2===0 ? 'Washer' : 'Dryer'} ${n}`,type:n<=40 && n%2===0 ? 'washer' : 'dryer',status:'unknown'};});
+  fetchMock.mockImplementation((url:string)=>Promise.resolve(new Response(JSON.stringify(url.endsWith('/machines') ? {machines:url.includes('/r-demo/') ? [] : machines} : url.endsWith('/rooms') ? {rooms:[{roomId:'r-demo',hall:'Demo Hall',name:'Laundry Room'},{roomId:'hedrick-summit',hall:'Hedrick Summit',name:'Laundry Room'}]} : {machine:machines[11],recentReports:[]}))));
+  const {syncLive}=await import('../src/lib/live');await syncLive();
+  expect(S.liveRooms.map(r=>r.id)).toEqual(['hedrick-summit','r-demo']);expect(S.liveRooms[0].hasMap).toBe(true);expect(S.viewRoom).toBe('hedrick-summit');
+  expect(S.machines).toHaveLength(44);expect(S.machines.every(m=>m.live&&m.status==='unknown'&&m.reports.length===0)).toBe(true);
+  const {reportingAdapter}=await import('../src/lib/reporting-adapter');const detail=await reportingAdapter.machine('hs-12');
+  expect(detail.location).toContain('Aisle');expect(detail.stackLabel).toContain('11/12');expect(detail.settings).toEqual([]);
+ });
+ it('keeps old map links working without importing fake reports',async()=>{
+  const {canonicalCode,canonicalRoom,hedrickLayout}=await import('../src/lib/hedrick-layout');
+  expect(canonicalCode('map-demo-hs-12')).toBe('hs-12');expect(canonicalRoom('map-demo-hedrick-summit')).toBe('hedrick-summit');
+  expect(hedrickLayout('hs-12','hedrick-summit')).not.toBe(null);expect(hedrickLayout('hs-99','hedrick-summit')).toBe(null);expect(hedrickLayout('hs-12','other-room')).toBe(null);
  });
  it('does not offer real repair submission for the reporting demo inventory',async()=>{
   const {m}=await setup();const {UI}=await import('../src/store');UI.sheet={type:'info',topic:'wash',id:m.id};

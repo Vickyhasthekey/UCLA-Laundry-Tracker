@@ -1,6 +1,7 @@
 // Translate Grace's reporting MVP into A's existing view models, preserving her UI.
 import { API_BASE, ApiError, call } from './transport';
 import type { ApiLoad, ClothesTips, DeviceSettings, LoadProfile, LoadsResponse, MachineDetail, MachineStatus, MachineSummary, Recommendations, ReportReason, RoomDetail, RoomSummary, Setting } from './api';
+import { HEDRICK_ROOM, hedrickLayout } from './hedrick-layout';
 import { reporting, submission, describeReport, type Machine, type Report, type Submission } from './reporting-api';
 
 const status: Record<Machine['status'], MachineStatus> = { works: 'working', caution: 'caution', broken: 'out_of_order', unknown: 'unknown' };
@@ -28,7 +29,7 @@ const kinds = new Map<string, Machine['type']>();
 async function detail(code: string): Promise<MachineDetail> {
   const result = await reporting.machine(code), machine = result.machine;
   kinds.set(code, machine.type);
-  return { ...summary(machine), roomId: machine.roomId, roomName: '', location: machine.label, stackLabel: '', washId: '',
+  return { ...summary(machine), roomId: machine.roomId, roomName: '', location: hedrickLayout(machine.code, machine.roomId)?.location || machine.label, stackLabel: hedrickLayout(machine.code, machine.roomId)?.stack || '', washId: '',
     statusUpdatedAt: machine.lastReportAt || '', lastReportAt: machine.lastReportAt, confidence: 1, staffNote: null,
     openReportId: null, cycleMinutes: 0, best: null, samples: 0, settings: [], history: [],
     recentReports: result.recentReports.map(reportView), backendReason: machine.reason };
@@ -37,14 +38,15 @@ async function detail(code: string): Promise<MachineDetail> {
 export const reportingAdapter = {
   async rooms(): Promise<RoomSummary[]> {
     const result = await reporting.rooms();
-    return result.rooms.map(room => ({ id: room.roomId, name: `${room.hall} · ${room.name}`, washers: { total: 0, working: 0, free: 0 }, dryers: { total: 0, working: 0, free: 0 } }));
+    const rooms = result.rooms;
+    return rooms.sort((a,b) => Number(b.roomId === HEDRICK_ROOM) - Number(a.roomId === HEDRICK_ROOM)).map(room => ({ id: room.roomId, name: `${room.hall} · ${room.name}`, washers: { total: 0, working: 0, free: 0 }, dryers: { total: 0, working: 0, free: 0 } }));
   },
   async room(id: string): Promise<RoomDetail> {
     const [result, rooms] = await Promise.all([reporting.machines(id), reporting.rooms()]);
     for (const machine of result.machines) kinds.set(machine.code, machine.type);
     const room = rooms.rooms.find(room => room.roomId === id);
     const counts = (type: Machine['type']) => ({ total: result.machines.filter(machine => machine.type === type).length, working: result.machines.filter(machine => machine.type === type && machine.status === 'works').length, free: 0 });
-    return { id, name: room ? `${room.hall} · ${room.name}` : id, hasMap: false, washers: counts('washer'), dryers: counts('dryer'), machines: result.machines.map(summary) };
+    return { id, name: room ? `${room.hall} · ${room.name}` : id, hasMap: id === HEDRICK_ROOM, washers: counts('washer'), dryers: counts('dryer'), machines: result.machines.map(summary) };
   },
   machine: detail,
   async submit(code: string, kind: Machine['type'], outcome: Submission['outcome'], value: string | string[]) {

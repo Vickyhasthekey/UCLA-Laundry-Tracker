@@ -1,5 +1,9 @@
 # Selective frontend integration — December 2, 2026
 
+Historical import record. The later [Hedrick integration](hedrick-integration.md)
+connects the map to AWS reports and AI; the local-only map described below has
+been replaced. The regression protections remain.
+
 Source reviewed: `frontend` at `0d1eff2d36e9b14bee9f5a7e70751e13b533c1f2`.
 Changes are on `Vicky`; no merge into main or changes to the teammate branch.
 

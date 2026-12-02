@@ -20,6 +20,12 @@ describe('personal timers and live features',()=>{
   expect(S.loads[0].scope).toBe('https://api.example.test');expect(fetchMock).not.toHaveBeenCalled();
   await A.startLoad(m,{heat:'cold',extra:0},12);expect(S.loads).toHaveLength(1);
  });
+ it('persists a timer before an immediate reload can discard it',async()=>{
+  const saved=new Map<string,string>();vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key)||null,setItem:(key:string,value:string)=>saved.set(key,value)});
+  const {S,m,A}=await setup();await A.startLoad(m,{heat:'cold',extra:0},12);const id=S.loads[0].id;
+  expect(JSON.parse(saved.get('laundry-tracker-v5')!).loads[0].id).toBe(id);
+  vi.resetModules();const restored=await import('../src/store');expect(restored.S.loads[0].id).toBe(id);
+ });
  it('rejects invalid durations and preserves health when extending, finishing or cancelling',async()=>{
   const {S,m,A}=await setup();
   for(const duration of [0,181,NaN,1.5])await A.startLoad(m,{heat:'cold',extra:0},duration);
@@ -44,6 +50,16 @@ describe('personal timers and live features',()=>{
   await refreshAvailability('r-demo');expect(S.machines[0].availability).toBe('available');expect(S.machines[0].status).toBe('unknown');
   fetchMock.mockRejectedValueOnce(new Error('offline'));await refreshAvailability('r-demo');
   expect(S.machines[0].availability).toBe('unknown');expect(S.machines[0].availabilityState).toBe('unavailable');
+ });
+ it('sends Hedrick reports to the shared API with every selected symptom',async()=>{
+  const {S,m}=await setup();m.id='hs-12';m.code='hs-12';m.room='hedrick-summit';
+  const saved={id:'hedrick-report',machineCode:'hs-12',outcome:'problem',symptoms:['wont_start','wont_drain'],createdAt:new Date().toISOString()};
+  const machine={code:'hs-12',roomId:'hedrick-summit',label:'Washer 12',type:'washer',status:'broken',reason:'Won’t start',lastReportAt:saved.createdAt};
+  fetchMock.mockImplementation((_url:string,options:{method:string})=>Promise.resolve(new Response(JSON.stringify(options.method==='POST'?{report:saved,machine}:{machine,recentReports:[saved]}),{status:options.method==='POST'?201:200})));
+  const {live}=await import('../src/lib/live');expect(await live.submit(m,'problem',['wont_start','wont_drain'])).toBe(null);
+  const post=fetchMock.mock.calls.find(([,options])=>options.method==='POST')!;
+  expect(post[0]).toBe('https://api.example.test/machines/hs-12/reports');expect(JSON.parse(post[1].body).symptoms).toEqual(['wont_start','wont_drain']);
+  expect(S.machines[0].reports[0].mine).toBe(true);expect(S.machines[0].reports[0].text).toBe('Won’t start · Won’t drain');
  });
  it('uses the real AI endpoint and surfaces failures instead of sample tips',async()=>{
   const {m}=await setup();const {tips}=await import('../src/lib/tips');

@@ -35,7 +35,7 @@ const INFO: Record<InfoTopic, [string, string]> = {
 };
 
 function WashSheet({ m }: { m?: Machine }) {
-  const demo = !!m && (!m.live || m.room === 'r-demo');
+  const demo = !!m && (!m.live || ['r-demo','hedrick-summit'].includes(m.room));
   const text = m && !demo ? washText(m) : null;
   const open = async () => { const result = await openWash(text); if (result.opened && (!text || result.copied)) closeSheet(); toast(washToast(result, !!text)); };
   return <Sheet label="Report to WASH" onClose={closeSheet}>

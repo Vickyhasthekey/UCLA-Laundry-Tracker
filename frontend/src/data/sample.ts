@@ -36,7 +36,7 @@ const H = 3600e3, M = 60e3, D = 24 * H;
 // ---- Hedrick Summit, from the floor map wireframe ----
 const HED: Record<number, Status> = { 1: 'free', 2: 'free', 3: 'inuse', 4: 'inuse', 5: 'free', 6: 'free', 7: 'out', 8: 'inuse', 9: 'inuse', 10: 'free', 11: 'free', 12: 'free', 13: 'inuse', 14: 'inuse', 15: 'caution', 16: 'free', 17: 'free', 18: 'review', 19: 'free', 20: 'free', 21: 'inuse', 22: 'inuse', 23: 'free', 24: 'free', 25: 'inuse', 26: 'inuse', 27: 'free', 28: 'unconfirmed', 29: 'inuse', 30: 'free', 31: 'free', 32: 'inuse', 33: 'caution', 34: 'free', 35: 'free', 36: 'caution', 37: 'inuse', 38: 'inuse', 39: 'free', 40: 'free', 41: 'free', 42: 'free', 43: 'review', 44: 'inuse' };
 const HED_LEFT: Record<number, number> = { 4: 18, 8: 4, 14: 31, 22: 9, 26: 26, 32: 12, 38: 40, 3: 22, 9: 35, 13: 8, 21: 41, 25: 15, 29: 27, 37: 3, 44: 19 };
-function hedLoc(n: number) {
+export function hedLoc(n: number) {
   if (n > 40) return 'Corner stack';
   if (n <= 6) return 'Aisle 1 · left wall';
   if (n <= 12) return 'Aisle 1 · right side';
@@ -45,7 +45,7 @@ function hedLoc(n: number) {
   if (n <= 30) return 'Aisle 3 · left side';
   return 'Aisle 3 · right wall';
 }
-function hedStack(n: number) { if (n > 40) return 'Stack 41–44'; return n % 2 ? `Stack ${n}/${n + 1} · top` : `Stack ${n - 1}/${n} · bottom`; }
+export function hedStack(n: number) { if (n > 40) return 'Stack 41–44'; return n % 2 ? `Stack ${n}/${n + 1} · top` : `Stack ${n - 1}/${n} · bottom`; }
 
 function rng(seed: number) { let s = seed * 9301 + 49297; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
 function rowsFor(kind: Kind, seed: number): Row[] {

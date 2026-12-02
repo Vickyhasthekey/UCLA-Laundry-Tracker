@@ -2,7 +2,8 @@
 
 Development stack: `laundry-reporting-dev`, selected Region `us-east-2`.
 Frontend: https://d155jtb0j4oz9c.cloudfront.net
-Source changes belong to the `Vicky` branch.
+Source changes belong to the `Vicky` branch. Hedrick Summit now uses these same
+features directly from its map: see [Hedrick integration](hedrick-integration.md).
 
 ## Personal timers
 

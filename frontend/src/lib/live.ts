@@ -8,7 +8,7 @@ import { shortSetting } from './machines';
 import type { Kind, LoadPrefs, Machine, MachineReport, Setting, Status, UIState } from '../types';
 import { fetchAvailability } from './availability';
 import { API_BASE } from './transport';
-import { mapDemo } from './map-demo';
+import { canonicalCode, canonicalRoom, HEDRICK_ROOM } from './hedrick-layout';
 import { isOwnReport } from './reporting-adapter';
 
 const STATUS: Record<MachineStatus, Status> = { working: 'working', unknown: 'unknown', caution: 'caution', unconfirmed: 'unconfirmed', under_review: 'review', out_of_order: 'out' };
@@ -80,18 +80,26 @@ export async function syncLive() {
   if (!apiEnabled) { if (S.source === 'live') backToSample(); setLive('off'); emit(); return; }
   setLive('loading'); emit();
   try {
+    const previousSource = S.source;
     const rooms = await api.rooms();
     const details = [];
     for (const r of rooms) details.push(await api.room(r.id)); // one at a time: the API is throttled
     const prev = new Map(S.machines.filter(m => m.live).map(m => [m.id, m]));
-    const demo = mapDemo();
-    S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id)))).concat(demo.machines);
-    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, hasMap: d.hasMap, live: true } as import('../types').Room)).concat(demo.room);
+    S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id))));
+    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, hasMap: d.hasMap, live: true }));
     S.source = 'live';
+    if (S.liveRooms.some(r => r.id === HEDRICK_ROOM)) {
+      if (previousSource !== 'live' || ['r-demo','map-demo-hedrick-summit'].includes(S.viewRoom)) S.view = 'map';
+      if (['r-demo','map-demo-hedrick-summit'].includes(S.viewRoom)) S.viewRoom = HEDRICK_ROOM;
+      if (S.home && ['r-demo','map-demo-hedrick-summit'].includes(S.home)) S.home = HEDRICK_ROOM;
+      UI.web.room = canonicalRoom(UI.web.room);
+      if (UI.web.room === 'r-demo') UI.web.room = HEDRICK_ROOM;
+      if (S.webHome) S.webHome = canonicalRoom(S.webHome);
+    }
     if (!S.liveRooms.some(r => r.id === S.viewRoom) && S.liveRooms[0]) S.viewRoom = S.liveRooms[0].id;
     if (!S.liveRooms.some(r => r.id === UI.web.room) && S.liveRooms[0]) UI.web.room = S.liveRooms[0].id;
     S.load = null; S.clock = 0;
-    S.loads = S.loads.filter(load => load.scope === API_BASE && S.machines.some(m => m.id === load.machineId) && Number.isFinite(load.endsAt) && Number.isFinite(load.startedAt));
+    S.loads = S.loads.map(load => ({ ...load, machineId:canonicalCode(load.machineId) })).filter(load => load.scope === API_BASE && S.machines.some(m => m.id === load.machineId) && Number.isFinite(load.endsAt) && Number.isFinite(load.startedAt));
     for (const m of S.machines) { const load = S.loads.find(l => l.machineId === m.id && !l.done); if (load) Object.assign(m, { mine: load.id, endsAt: load.endsAt, startedAt: load.startedAt }); }
     setLive('ok');
   } catch (e) {

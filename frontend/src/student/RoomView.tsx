@@ -32,8 +32,8 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
   if (view === 'map') return (
     <>
       <div className="sum2 px">
-        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{cw.free} free</b><em>{cw.working}/{cw.total} working</em></button>
-        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{cd.free} free</b><em>{cd.working}/{cd.total} working</em></button>
+        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{S.source === 'live' ? `${cw.total} total` : `${cw.free} free`}</b><em>{cw.working}/{cw.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
+        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{S.source === 'live' ? `${cd.total} total` : `${cd.free} free`}</b><em>{cd.working}/{cd.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
       </div>
       <p className="hint px24">Tap a machine to open it</p>
       <div className="px"><div className="mapcard"><FloorMap roomId={rid} onPick={open} /></div></div>
@@ -142,7 +142,7 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         {R.live && live.state === 'loading' ? <p className="sub live-note">Loading the latest reports…</p> : null}
         {!isHome ? <div className="sethome"><Btn kind="grey" icon="home" small onClick={() => { if (web) { S.webHome = rid; toast('Saved in this browser'); } else A.setHome(rid); }}>Set as home</Btn></div> : null}
       </div>
-      {R.demo ? <div className="map-demo-notice"><DemoNote dark>Sample machines. Reports stay in this browser.</DemoNote></div> : null}
+      {R.hasMap && R.live ? <div className="map-demo-notice"><DemoNote dark>Demo layout and inventory. Reports are shared; AI tips and personal timers are connected.</DemoNote></div> : null}
       <YourLoad rid={rid} />
       {S.load && view === 'grid' ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
       <div className="px mt16"><button type="button" className="linkrow dark" disabled={!!R.demo} onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button></div>

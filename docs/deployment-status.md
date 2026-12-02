@@ -1,5 +1,9 @@
 # Verified Member C deployment
 
+Latest December 2 update: Hedrick Summit’s 44 map machines now use shared reports,
+Bedrock tips and personal timers. The layout/inventory remain demo data. See
+[Hedrick integration](hedrick-integration.md).
+
 Update December 2: selective frontend integration is deployed: day/night themes,
 labelled local map demo and repair-form helper. All six reviewed frontend issues
 are regression checked on Vicky. See [frontend sync](frontend-sync.md).

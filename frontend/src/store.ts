@@ -31,10 +31,15 @@ const subs = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
+/** Persist user actions immediately; clock-only re-renders stay debounced. */
+export function persistState() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* keep working for this session */ }
+}
+
 export function emit() {
   version++;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* ignore */ } }, 250);
+  saveTimer = setTimeout(persistState, 250);
   subs.forEach(f => f());
 }
 /** Re-render the calling component whenever the store changes. */

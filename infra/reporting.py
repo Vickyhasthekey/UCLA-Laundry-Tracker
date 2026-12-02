@@ -164,6 +164,8 @@ def deploy(source, generated, commit, profile, publish_test_page=False):
     seed_env.pop('AWS_PROFILE', None)
     seed_env.pop('AWS_DEFAULT_PROFILE', None)
     run(['npm', 'run', 'seed', '--', '--apply', '--confirm-demo'], cwd=source / 'backend', env=seed_env)
+    from seed_hedrick import seed
+    seed(session, outputs, apply=True)
     # Backend updates must not overwrite the integrated React frontend.
     if not existing or publish_test_page:
         with tempfile.TemporaryDirectory(prefix='laundry-reporting-site-') as temporary:

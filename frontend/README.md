@@ -25,9 +25,10 @@ Connected rooms are demo inventory, not verified UCLA facilities.
 
 ## Teammate design integration
 
-Day/night themes, the separate Hedrick Summit map demo, and the WASH repair-form
-helper are integrated. The demo map uses local reports and separate machine IDs;
-it never submits those reports to AWS. See [frontend sync](../docs/frontend-sync.md)
+Day/night themes, the Hedrick Summit map, and the WASH repair-form helper are
+integrated. Hedrick map machines now use shared AWS reports, real Bedrock tips
+and browser-local timers. The layout/inventory remain labelled demo data. See
+[Hedrick integration](../docs/hedrick-integration.md). See [frontend sync](../docs/frontend-sync.md)
 for the source commit and regression checks.
 
 ## What works against AWS

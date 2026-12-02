@@ -10,7 +10,7 @@ const COLS: [number, [number, number][]][] = [
 const ROWS_Y = [58, 106, 154, 202, 250];
 const FILL = { free: 'var(--green)', inuse: '#3A3A3A', caution: 'var(--amber)', out: 'var(--coral)', unconf: '#FFFFFF' };
 // Free machines take their kind's color (matching the Washers / Dryers cards); problems keep the status color.
-const fillFor = (m: Machine, c: keyof typeof FILL) => c === 'free' && m.kind === 'dryer' ? 'var(--blue)' : FILL[c];
+const fillFor = (m: Machine, c: keyof typeof FILL) => m.live && m.status === 'unknown' ? 'var(--unknown)' : c === 'free' && m.kind === 'dryer' ? 'var(--blue)' : FILL[c];
 const KEY: [string, string][] = [['Free washer', 'var(--green)'], ['Free dryer', 'var(--blue)'], ['In use', '#3A3A3A'], ['Caution', 'var(--amber)'], ['Broken', 'var(--coral)']];
 
 const POS: [number, number, number][] = [];
@@ -22,6 +22,8 @@ function Label({ t, x, y, w }: { t: string; x: number; y: number; w: number }) {
 }
 
 export function FloorMap({ roomId, selected, onPick }: { roomId: string; selected?: string; onPick?: (m: Machine) => void }) {
+  const live = S.machines.some(m => m.room === roomId && m.live);
+  const legend: [string,string][] = live ? [['Reported working washer','var(--green)'],['Reported working dryer','var(--blue)'],['Mixed reports','var(--amber)'],['Problem reported','var(--coral)'],['Unknown','var(--unknown)']] : KEY;
   return (<>
     <svg className="floormap" viewBox="0 0 330 360" role="group" aria-label="Floor map of Hedrick Summit">
       {[22, 130, 238].map(x => <Label key={x} t="Folding" x={x} y={6} w={80} />)}
@@ -42,6 +44,6 @@ export function FloorMap({ roomId, selected, onPick }: { roomId: string; selecte
         );
       })}
     </svg>
-    <div className="legend mapkey">{KEY.map(([l, c]) => <span key={l}><i style={{ background: c }} />{l}</span>)}</div>
+    <div className="legend mapkey">{legend.map(([l, c]) => <span key={l}><i style={{ background: c }} />{l}</span>)}</div>
   </>);
 }

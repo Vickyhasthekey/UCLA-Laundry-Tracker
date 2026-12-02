@@ -14,6 +14,7 @@ import { syncLive } from './lib/live';
 import * as A from './lib/actions';
 import { AppPhone, WebPhone } from './student/Phones';
 import { Admin } from './admin/Admin';
+import { canonicalCode, canonicalRoom } from './lib/hedrick-layout';
 import { appearance, initAppearance, setAppearance, type Appearance } from './lib/appearance';
 import type { Surface } from './types';
 import { Screen } from './student/Screen';
@@ -39,7 +40,7 @@ function deepLink(): boolean {
   const mm = path.match(/\/m\/([^/]+)$/);
   const code = mm ? decodeURIComponent(mm[1]) : qs.get('m');
   if (code) {
-    const m = byCode(code); if (!m) return false;
+    const m = byCode(canonicalCode(code)); if (!m) return false;
     const k = Date.now();
     UI.surface = 'web'; UI.web.room = m.room;
     UI.web.stack = [{ screen: 'machine', id: m.id, k }];
@@ -47,7 +48,7 @@ function deepLink(): boolean {
     return true;
   }
   const slug = path.split('/').filter(Boolean)[0];
-  const r = slug && allRooms().find(x => x.slug === slug);
+  const r = slug && allRooms().find(x => x.slug === canonicalRoom(slug));
   if (r) { UI.surface = 'web'; UI.web.room = r.id; UI.web.stack = []; }
   return !slug || !!r;
 }
@@ -81,7 +82,7 @@ function Guide({ sf }: { sf: 'app' | 'web' }) {
   return (
     <aside className="guide" aria-label="How to try it">
       <h2>{sf === 'web' ? 'QR website' : 'Try it'}</h2>
-      <ol>{(apiEnabled ? ['Choose your laundry room and set it as your home room.', 'Choose a washer or dryer to open its page, then tap Report.', 'Choose Had a problem and select all issues that apply, or choose Worked fine and one setting. Then tap Send report.', 'Your report is saved. To remove it, open the same machine and tap Undo report in Recent reports.', 'For a personal timer, choose a machine, enter its cycle time and tap Start timer. Timers stay in this browser.', 'The Hedrick Summit map is a local demo; its reports aren’t shared.', 'Clothes tips on connected machines uses AI for general guidance. Follow care labels. WASH availability needs a verified room code; Admin is a local preview.'] : GUIDE[sf]).map(g => <li key={g}>{g}</li>)}</ol>
+      <ol>{(apiEnabled ? ['Choose your laundry room and set it as your home room.', 'Choose a washer or dryer to open its page, then tap Report.', 'Choose Had a problem and select all issues that apply, or choose Worked fine and one setting. Then tap Send report.', 'Your report is saved. To remove it, open the same machine and tap Undo report in Recent reports.', 'For a personal timer, choose a machine, enter its cycle time and tap Start timer. Timers stay in this browser.', 'Hedrick Summit uses the static map with shared reports, AI tips and personal timers. The inventory is demo data.', 'Clothes tips on connected machines uses AI for general guidance. Follow care labels. WASH availability needs a verified room code; Admin is a local preview.'] : GUIDE[sf]).map(g => <li key={g}>{g}</li>)}</ol>
       <p className="note">{server}</p>
       {UI.live.state === 'ok' ? null : <p className="note">Hedrick Summit follows the wireframes; the other sample rooms are made up. Changes stay in this browser until you reset.</p>}
     </aside>
