@@ -4,6 +4,7 @@ import { back, toast } from '../store';
 import { Btn, I, IconBtn } from '../components/ui';
 import { byId, mName } from '../lib/machines';
 import { CHOICES } from '../lib/reporting-api';
+import { submitDemo } from '../lib/actions';
 import { live } from '../lib/live';
 import { Screen } from './Screen';
 
@@ -19,12 +20,14 @@ export function ReportForm({ id }: { id: string }) {
   const send = async () => {
     if (!hasSelection || sending) return;
     setSending(true); setError('');
-    const problem = await live.submit(m, outcome, outcome === 'problem' ? problems : choice!);
+    const values = outcome === 'problem' ? problems : choice!;
+    const problem = m.live ? await live.submit(m, outcome, values) : submitDemo(m, outcome, values);
     if (problem) { setError(problem); setSending(false); }
-    else { back(); toast('Report saved. You can undo it in Recent reports.'); }
+    else { back(); toast(m.live ? 'Report saved. You can undo it in Recent reports.' : 'Demo report saved in this browser only.'); }
   };
   return <Screen pb={48}>
     <div className="topbar"><IconBtn icon="x" label="Close" onClick={() => { if (!sending) back(); }} /></div>
+    {!m.live ? <p className="px24"><b>Demo machine</b> · reports stay in this browser.</p> : null}
     <h1 className="title48">Report<br />{mName(m)}</h1>
     <div className="chips px" role="group" aria-label="Report outcome">{(['problem', 'worked_fine'] as const).map(value => <button type="button" key={value} className={'chip' + (outcome === value ? ' sel' : '')} aria-pressed={outcome === value} disabled={sending} onClick={() => { setOutcome(value); setChoice(null); setProblems([]); setError(''); }}>{value === 'problem' ? 'Had a problem' : 'Worked fine'}</button>)}</div>
     <h3 className="h3 px24 mt24">{outcome === 'problem' ? 'What’s wrong?' : 'Which setting did you use?'}</h3>

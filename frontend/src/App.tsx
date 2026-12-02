@@ -14,6 +14,7 @@ import { syncLive } from './lib/live';
 import * as A from './lib/actions';
 import { AppPhone, WebPhone } from './student/Phones';
 import { Admin } from './admin/Admin';
+import { appearance, initAppearance, setAppearance, type Appearance } from './lib/appearance';
 import type { Surface } from './types';
 import { Screen } from './student/Screen';
 
@@ -48,7 +49,7 @@ function deepLink(): boolean {
   const slug = path.split('/').filter(Boolean)[0];
   const r = slug && allRooms().find(x => x.slug === slug);
   if (r) { UI.surface = 'web'; UI.web.room = r.id; UI.web.stack = []; }
-  return true;
+  return !slug || !!r;
 }
 
 function route() {
@@ -58,6 +59,8 @@ function route() {
 }
 
 const SOLO = new URLSearchParams(location.search).has('solo');
+
+initAppearance();
 
 function fit() {
   const s = SOLO || innerWidth <= 600 ? 1 : Math.max(0.62, Math.min(1, (innerHeight - 120) / 852));
@@ -78,7 +81,7 @@ function Guide({ sf }: { sf: 'app' | 'web' }) {
   return (
     <aside className="guide" aria-label="How to try it">
       <h2>{sf === 'web' ? 'QR website' : 'Try it'}</h2>
-      <ol>{(apiEnabled ? ['Choose your laundry room and set it as your home room.', 'Choose a washer or dryer to open its page, then tap Report.', 'Choose Had a problem and select all issues that apply, or choose Worked fine and one setting. Then tap Send report.', 'Your report is saved. To remove it, open the same machine and tap Undo report in Recent reports.', 'For a personal timer, choose a machine, enter its cycle time and tap Start timer. Timers stay in this browser.', 'Clothes tips uses AI for general guidance. Follow care labels. WASH availability needs a verified room code; Admin is a local preview.'] : GUIDE[sf]).map(g => <li key={g}>{g}</li>)}</ol>
+      <ol>{(apiEnabled ? ['Choose your laundry room and set it as your home room.', 'Choose a washer or dryer to open its page, then tap Report.', 'Choose Had a problem and select all issues that apply, or choose Worked fine and one setting. Then tap Send report.', 'Your report is saved. To remove it, open the same machine and tap Undo report in Recent reports.', 'For a personal timer, choose a machine, enter its cycle time and tap Start timer. Timers stay in this browser.', 'The Hedrick Summit map is a local demo; its reports aren’t shared.', 'Clothes tips on connected machines uses AI for general guidance. Follow care labels. WASH availability needs a verified room code; Admin is a local preview.'] : GUIDE[sf]).map(g => <li key={g}>{g}</li>)}</ol>
       <p className="note">{server}</p>
       {UI.live.state === 'ok' ? null : <p className="note">Hedrick Summit follows the wireframes; the other sample rooms are made up. Changes stay in this browser until you reset.</p>}
     </aside>
@@ -94,7 +97,7 @@ export default function App() {
     window.addEventListener('resize', fit);
     const timer = setInterval(tick, 1000);
     // API machines arrive after the first paint; a sticker for one of them opens once they do.
-    syncLive().then(() => { if (pending && !deepLink()) toast('That machine code isn’t in the list.'); emit(); });
+    syncLive().then(() => { if (pending && !deepLink()) toast('That room or machine isn’t in the list.'); emit(); });
     return () => { window.removeEventListener('hashchange', route); window.removeEventListener('resize', fit); clearInterval(timer); };
   }, []);
   useLayoutEffect(fit);
@@ -113,6 +116,9 @@ export default function App() {
           <a key={k} href={'#' + k} aria-label={l} className={sf === k ? 'on' : ''} aria-current={sf === k ? 'page' : undefined}>{I(ic, 16)}<span>{l}</span></a>))}
         </nav>
         <div className="pb-demo">
+          <select className="theme-pick" aria-label="Day or night look" value={appearance()} onChange={e => setAppearance(e.target.value as Appearance)}>
+            <option value="auto">Auto (phone setting)</option><option value="day">Day · Westwood Sky</option><option value="night">Night · Bruin Night</option>
+          </select>
           <span className="clock" title="Prototype clock">{I('timer', 15)}{clock(now())}</span>
           <button type="button" disabled={apiEnabled} onClick={() => { S.clock += 5 * 60e3; emit(); }} title="Move the clock forward 5 minutes">+5 min</button>
           <button type="button" className="fin" onClick={A.finishAll} title="End every running timer now" aria-label={'Finish my loads' + (running ? ` (${running})` : '')}>{I('forward', 15)}<span className="lbl-long">Finish my loads{running ? ` (${running})` : ''}</span></button>

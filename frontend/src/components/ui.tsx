@@ -1,7 +1,7 @@
 // Small building blocks shared by every screen.
 import type { ReactNode } from 'react';
 import { ICONS } from '../data/icons';
-import { now } from '../store';
+import { S, now } from '../store';
 import { availabilityText } from '../lib/availability';
 import { clock, mName, tileCls, tileLabel } from '../lib/machines';
 import type { Machine } from '../types';
@@ -41,6 +41,12 @@ export function Tile({ m, onClick }: { m: Machine; onClick: () => void }) {
       <span className="num">{m.num}</span><span className="st">{tileLabel(m)}{m.live ? <small style={{ display: 'block', marginTop: 4 }}>WASH: {availabilityText(m.availability)}</small> : null}</span>
     </button>
   );
+}
+
+/** Explicit boundary for the separate map demonstration. */
+export function DemoNote({ children, dark }: { children: ReactNode; dark?: boolean }) {
+  if (S.source !== 'live') return null;
+  return <p className={'demo-note' + (dark ? ' dark' : '')}><b>Demo</b><span>{children}</span></p>;
 }
 
 export function StatusBar({ dark }: { dark?: boolean }) {

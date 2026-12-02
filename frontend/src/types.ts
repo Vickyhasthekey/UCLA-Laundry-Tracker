@@ -39,6 +39,7 @@ export interface Machine {
   /** Short code for QR stickers, opened by /m/:code. */
   code: string;
   label?: string;
+  washId?: string | null;
   /** True when the machine came from the API rather than the sample data. */
   live?: boolean;
   status: Status;
@@ -70,7 +71,7 @@ export interface Machine {
   detailed?: boolean;
 }
 
-export interface Room { id: string; name: string; slug: string; hasMap?: boolean; live?: boolean }
+export interface Room { id: string; name: string; slug: string; hasMap?: boolean; live?: boolean; demo?: boolean }
 
 export interface LoadPrefs { need: string; thick: string; fabric: string; full: string; colors: string; avoid: boolean }
 
@@ -86,6 +87,7 @@ export interface Load {
   ping: boolean;
   /** API scope for a personal timer; never a physical-machine command. */
   scope?: string;
+  previousStatus?: Status;
 }
 
 export type AdminStatus = 'New' | 'Needs a check' | 'Sent to WASH' | 'Fixed';
@@ -151,7 +153,7 @@ export interface StackItem {
 export type SheetType = 'rooms' | 'load' | 'rate' | 'cancel' | 'info' | 'getApp';
 export type InfoTopic = 'refund' | 'wash';
 
-export interface SheetState { type: SheetType; forHome?: boolean; loadId?: string; topic?: InfoTopic }
+export interface SheetState { type: SheetType; forHome?: boolean; loadId?: string; topic?: InfoTopic; id?: string }
 
 export type AdminPage = 'inbox' | 'report' | 'rooms';
 

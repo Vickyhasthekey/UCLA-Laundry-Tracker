@@ -1,5 +1,9 @@
 # Verified Member C deployment
 
+Update December 2: selective frontend integration is deployed: day/night themes,
+labelled local map demo and repair-form helper. All six reviewed frontend issues
+are regression checked on Vicky. See [frontend sync](frontend-sync.md).
+
 Update December 1 (evening): text-based Bedrock clothing suggestions and browser-local personal timers are deployed to the reporting website. WASH availability has an adapter but still needs a verified room code and machine mapping. See [live feature details](live-features.md).
 
 Update December 1: the teammate white-cards React frontend is connected and

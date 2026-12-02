@@ -8,6 +8,7 @@ import { shortSetting } from './machines';
 import type { Kind, LoadPrefs, Machine, MachineReport, Setting, Status, UIState } from '../types';
 import { fetchAvailability } from './availability';
 import { API_BASE } from './transport';
+import { mapDemo } from './map-demo';
 import { isOwnReport } from './reporting-adapter';
 
 const STATUS: Record<MachineStatus, Status> = { working: 'working', unknown: 'unknown', caution: 'caution', unconfirmed: 'unconfirmed', under_review: 'review', out_of_order: 'out' };
@@ -83,8 +84,9 @@ export async function syncLive() {
     const details = [];
     for (const r of rooms) details.push(await api.room(r.id)); // one at a time: the API is throttled
     const prev = new Map(S.machines.filter(m => m.live).map(m => [m.id, m]));
-    S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id))));
-    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, hasMap: d.hasMap, live: true }));
+    const demo = mapDemo();
+    S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id)))).concat(demo.machines);
+    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, hasMap: d.hasMap, live: true } as import('../types').Room)).concat(demo.room);
     S.source = 'live';
     if (!S.liveRooms.some(r => r.id === S.viewRoom) && S.liveRooms[0]) S.viewRoom = S.liveRooms[0].id;
     if (!S.liveRooms.some(r => r.id === UI.web.room) && S.liveRooms[0]) UI.web.room = S.liveRooms[0].id;
@@ -102,12 +104,12 @@ export async function syncLive() {
 export async function refreshAvailability(roomId: string) {
   try {
     const result = await fetchAvailability(roomId);
-    for (const m of S.machines.filter(m => m.room === roomId)) {
+    for (const m of S.machines.filter(m => m.live && m.room === roomId)) {
       m.availability = result.state === 'connected' ? result.machines[m.id] || 'unknown' : 'unknown';
       m.availabilityAt = result.fetchedAt; m.availabilityState = result.state;
     }
   } catch {
-    for (const m of S.machines.filter(m => m.room === roomId)) { m.availability = 'unknown'; m.availabilityAt = null; m.availabilityState = 'unavailable'; }
+    for (const m of S.machines.filter(m => m.live && m.room === roomId)) { m.availability = 'unknown'; m.availabilityAt = null; m.availabilityState = 'unavailable'; }
   }
   emit();
 }
@@ -117,7 +119,7 @@ export async function refreshRoom(roomId: string) {
   if (S.source !== 'live') return;
   try {
     const d = await api.room(roomId);
-    const prev = new Map(S.machines.filter(m => m.room === roomId).map(m => [m.id, m]));
+    const prev = new Map(S.machines.filter(m => m.live && m.room === roomId).map(m => [m.id, m]));
     S.machines = [...S.machines.filter(m => m.room !== roomId), ...d.machines.map(a => fromSummary(a, roomId, prev.get(a.id)))];
     await refreshAvailability(roomId); emit();
   } catch (error) { UI.live.error = 'Could not refresh room: ' + message(error); emit(); }
@@ -142,7 +144,7 @@ async function attempt(fn: () => Promise<unknown>, after?: string): Promise<stri
 }
 
 export const live = {
-  submit: (m: Machine, outcome: 'worked_fine' | 'problem', value: string | string[]) => attempt(() => api.submit(m.id, m.kind, outcome, value), m.id),
+  submit: (m: Machine, outcome: 'worked_fine' | 'problem', value: string | string[]) => m.live ? attempt(() => api.submit(m.id, m.kind, outcome, value), m.id) : Promise.resolve('Demo reports are saved locally.'),
   undo: (m: Machine, id: string) => attempt(() => api.undo(id), m.id),
   report: (m: Machine, problem: string, details: string, set: Setting) => attempt(() => api.report(m.id, {
     reason: reasonFor(problem), setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : null, details: details.trim().slice(0, 140) || null,

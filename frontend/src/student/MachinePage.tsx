@@ -1,7 +1,7 @@
 // Machine page: status, best setting with the heat dial, map, history and recent reports.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { S, UI, emit, go, back, replaceTop, sheet, setTab, toast } from '../store';
-import { Btn, Chip, I, IconBtn, Sticker } from '../components/ui';
+import { Btn, Chip, DemoNote, I, IconBtn, Sticker } from '../components/ui';
 import { FloorMap } from '../components/FloorMap';
 import { HandNote, History, WhatWorked } from '../components/MachineInfo';
 import { EXTRAS, HEATS } from '../data/sample';
@@ -49,11 +49,11 @@ function Dial({ kind, set, onSet, onStart, disabled, personal }: { kind: Kind; s
 
 function ReportRow({ r, m }: { r: MachineReport; m: Machine }) {
   const [undoing, setUndoing] = useState(false);
-  const undo = async () => { if (undoing) return; setUndoing(true); const error = await liveApi.undo(m, r.id); if (error) { toast(error); setUndoing(false); } else toast('Report undone. The submission cooldown still applies.'); };
+  const undo = async () => { if (!m.live) { A.undoDemo(m, r.id); return; } if (undoing) return; setUndoing(true); const error = await liveApi.undo(m, r.id); if (error) { toast(error); setUndoing(false); } else toast('Report undone. The submission cooldown still applies.'); };
   const [c, i] = r.kind === 'worked' ? ['green', 'check'] : r.kind === 'broken' ? ['coral', 'flag'] : ['yellow', 'alert'];
   return (
     <div className="rrow"><span className={'ri ' + c}>{I(i, 15)}</span><span className="rt">{r.text}{r.mine ? <em> · you</em> : null}</span>
-      {m.live && r.mine ? <button type="button" className="same" disabled={undoing} onClick={undo}>{undoing ? 'Undoing…' : 'Undo report'}</button> : !m.live && !r.mine ? <button type="button" className={'same' + (r.mineSame ? ' on' : '')} disabled={!!r.mineSame} onClick={() => A.sameHere(m, r)} aria-label={`Same here: ${r.text}`}>{r.mineSame ? 'Same ✓' : 'Same'}{r.same ? <b>{r.same}</b> : null}</button> : null}
+      {r.mine ? <button type="button" className="same" disabled={undoing} onClick={undo}>{undoing ? 'Undoing…' : 'Undo report'}</button> : !m.live && !r.mine && r.kind !== 'worked' ? <button type="button" className={'same' + (r.mineSame ? ' on' : '')} disabled={!!r.mineSame} onClick={() => A.sameHere(m, r)} aria-label={`Same here: ${r.text}`}>{r.mineSame ? 'Same ✓' : 'Same'}{r.same ? <b>{r.same}</b> : null}</button> : null}
       <span className="rtime">{ago(r.at, true)}</span>
     </div>
   );
@@ -85,7 +85,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
     acts.push(<Btn key="notify" kind={watching ? 'black' : 'grey'} icon="bell" onClick={notify}>{watching ? 'We’ll ping you' : 'Notify me'}</Btn>);
     acts.push(<Btn key="find" icon="search" onClick={() => findFree(m)}>Find a free {m.kind}</Btn>);
   } else if (m.status === 'out') acts.push(<Btn key="notify" icon="bell" disabled={live} onClick={notify}>{live ? 'Alerts · coming later' : watching ? 'We’ll ping you when fixed' : 'Notify me when fixed'}</Btn>);
-  if (startable) acts.push(<Btn key="tips" kind="grey" icon="sparkles" onClick={() => go('helper', { id })}>Clothes tips (AI)</Btn>);
+  if (startable) acts.push(<Btn key="tips" kind="grey" icon="sparkles" onClick={() => go('helper', { id })}>{m.live ? 'Clothes tips (AI)' : 'Clothes tips · demo'}</Btn>);
   acts.push(<Btn key="report" kind="grey" icon="flag" onClick={() => go('report', { id })}>Report</Btn>);
   const bestSec = (
     <section className="sec" key="best">
@@ -113,6 +113,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={m} /></div>
       <div className="loc">{I('pin', 16)}<span>{m.loc}</span></div>
       <p className="status"><b>{lead}</b> {rest}</p>
+      {!m.live ? <DemoNote>Sample machines for the floor map. Reports and timers stay in this browser.</DemoNote> : null}
       {live ? <div className="px24"><button className="link" onClick={() => refreshMachine(id)}>Refresh reports</button><p className="sm"><b>WASH availability: {availabilityText(m.availability)}</b>{m.availabilityAt ? ` · checked ${new Date(m.availabilityAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : m.availabilityState === 'not_configured' ? ' · room code not added yet' : ' · could not retrieve live status'}</p>{m.mine ? <p className="sm">Your personal timer does not change this machine’s reported status.</p> : null}{UI.live.error ? <p role="alert">{UI.live.error}</p> : null}</div> : null}
       {!live && m.status === 'caution' ? <button type="button" className="caret" disabled={!!m.sameMine} onClick={() => A.sameHere(m)}><i />{m.sameMine ? 'Added your report. Thanks.' : 'Same here? Tap to add your report'}</button> : null}
       {m.status === 'unconfirmed' ? <div className="ask"><h3>Is it still broken?</h3><div className="row2"><Btn kind="grey" full onClick={() => A.confirmUnconf(m, true)}>Still broken</Btn><Btn full onClick={() => A.confirmUnconf(m, false)}>Works now</Btn></div></div> : null}
@@ -128,7 +129,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       </section>
       <section className="sec stack8">
         <button type="button" className="linkrow" onClick={() => sheet('info', { topic: 'refund' })}><span>Get your money back from WASH</span>{I('arrow-up-right', 18)}</button>
-        <button type="button" className="linkrow" onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button>
+        <button type="button" className="linkrow" onClick={() => sheet('info', { topic: 'wash', id:m.id })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button>
       </section>
     </Screen>
   );

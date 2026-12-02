@@ -23,6 +23,13 @@ No API URL means the original sample-only design prototype. With an API URL,
 loading/errors/retry are explicit: it never switches to fake machines on failure.
 Connected rooms are demo inventory, not verified UCLA facilities.
 
+## Teammate design integration
+
+Day/night themes, the separate Hedrick Summit map demo, and the WASH repair-form
+helper are integrated. The demo map uses local reports and separate machine IDs;
+it never submits those reports to AWS. See [frontend sync](../docs/frontend-sync.md)
+for the source commit and regression checks.
+
 ## What works against AWS
 
 - Room list and washer/dryer cards.

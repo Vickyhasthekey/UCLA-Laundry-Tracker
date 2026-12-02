@@ -1,12 +1,13 @@
 // Sheets, pop-ups, the lock-screen alert, the tab dock and toasts.
 import { Fragment, useState } from 'react';
-import { S, UI, emit, now, go, sheet, closeSheet, setTab } from '../store';
+import { S, UI, emit, now, go, sheet, closeSheet, setTab, toast } from '../store';
 import { Btn, Chip, I, Sheet, StatusBar, Toggle } from '../components/ui';
 import { ago, allRooms, byId, clock, mName, room } from '../lib/machines';
 import * as A from '../lib/actions';
+import { openWash, washText, washToast } from '../lib/wash';
 import { RoomRow } from './Screen';
 import { RateTray } from './RateTray';
-import type { InfoTopic, LoadPrefs } from '../types';
+import type { InfoTopic, LoadPrefs, Machine } from '../types';
 
 const GROUPS: [string, keyof Omit<LoadPrefs, 'avoid'>, string[]][] = [
   ['Need', 'need', ['Wash', 'Dry', 'Wash + dry']], ['Thickness', 'thick', ['Thin', 'Mixed', 'Thick']], ['Fabric', 'fabric', ['Cotton', 'Synthetic', 'Mixed', 'Delicate']],
@@ -33,6 +34,21 @@ const INFO: Record<InfoTopic, [string, string]> = {
   wash: ['Report a broken machine to WASH', 'This goes straight to WASH, the company that repairs the machines. In the live app it opens WASH’s service request page. To warn other students too, use Report on the machine’s page.'],
 };
 
+function WashSheet({ m }: { m?: Machine }) {
+  const demo = !!m && (!m.live || m.room === 'r-demo');
+  const text = m && !demo ? washText(m) : null;
+  const open = async () => { const result = await openWash(text); if (result.opened && (!text || result.copied)) closeSheet(); toast(washToast(result, !!text)); };
+  return <Sheet label="Report to WASH" onClose={closeSheet}>
+    <h2 className="sh-title">Report to WASH</h2>
+    {demo ? <p className="body">This is a sample machine in demo inventory. Choose a verified real machine before requesting a repair.</p> : <>
+      <p className="body">WASH’s form asks for the 6-digit ID on the real machine’s sticker and your contact details. We open the form and copy the details below for you to review and paste. Nothing is submitted automatically.</p>
+      {text ? <pre className="washbox">{text}</pre> : <p className="body">Open a machine’s page first to include its details.</p>}
+      <Btn full icon="arrow-up-right" onClick={open}>{text ? 'Copy and open WASH’s form' : 'Open WASH’s form'}</Btn>
+    </>}
+    <p className="sm muted mt12">To share your experience with other students, use Report on the machine’s page.</p>
+  </Sheet>;
+}
+
 export function SheetHost() {
   const s = UI.sheet; if (!s) return null;
   if (s.type === 'rooms') {
@@ -40,7 +56,7 @@ export function SheetHost() {
     return (
       <Sheet label="Laundry rooms" onClose={closeSheet}>
         <h2 className="sh-title">Laundry rooms</h2>
-        {live.state === 'error' ? <p className="sm muted px8">Couldn’t load rooms from the server. Showing sample rooms. {live.error}</p> : null}
+        {live.state === 'error' ? <p className="sm muted px8">Couldn’t refresh rooms from the server. Please retry. {live.error}</p> : null}
         {live.state === 'loading' ? <p className="sm muted px8">Loading rooms from the server…</p> : null}
         {S.home ? <><p className="lbl">Your home room</p><RoomRow r={room(S.home)} sel home onClick={() => A.viewRoom(S.home as string)} /></> : null}
         <p className="lbl">{S.home ? 'Other rooms' : 'Rooms'}</p>
@@ -59,11 +75,12 @@ export function SheetHost() {
       </Sheet>
     );
   }
+  if (s.type === 'info' && s.topic === 'wash') return <WashSheet m={s.id ? byId(s.id) : undefined} />;
   if (s.type === 'info') { const [t, b] = INFO[s.topic || 'wash']; return <Sheet label={t} onClose={closeSheet}><h2 className="sh-title">{t}</h2><p className="body">{b}</p><Btn full onClick={closeSheet}>Got it</Btn></Sheet>; }
   if (s.type === 'getApp') return (
-    <Sheet label="Get the app" onClose={closeSheet}>
-      <h2 className="sh-title">Timers and alerts live in the app</h2>
-      <p className="body">This page shows which machines are free. The app starts a timer for your load and pings you when it’s done.</p>
+    <Sheet label="Open student view" onClose={closeSheet}>
+      <h2 className="sh-title">Open the student view</h2>
+      <p className="body">Use the same web app to browse rooms, submit reports and manage personal timers. No installation is needed. Timers stay in this browser; background push alerts are not connected.</p>
       <div className="row2"><Btn kind="grey" full onClick={closeSheet}>Not now</Btn><Btn kind="yellow" full onClick={() => { UI.sheet = null; location.hash = 'app'; }}>Open the app</Btn></div>
     </Sheet>
   );
@@ -114,7 +131,7 @@ export function Dock() {
     : <button type="button" key={k} className="dk" aria-label={label} onClick={() => setTab(k)}>{I(ic, 20)}{k === 'loads' && run ? <b className="badge-n">{run}</b> : null}</button>;
   return (
     <nav className="dock" aria-label="Tabs">
-      <button type="button" className="dk-plus" aria-label="Start a load" onClick={() => sheet('load')}>{I('plus', 24)}</button>
+      <button type="button" className="dk-plus" aria-label="Start a load" onClick={() => S.source === 'live' ? toast('Choose a machine, enter its cycle time, then tap Start timer.') : sheet('load')}>{I('plus', 24)}</button>
       {item('room', 'washer', 'Room')}{item('loads', 'timer', 'My loads')}{item('account', 'user', 'Account')}
     </nav>
   );

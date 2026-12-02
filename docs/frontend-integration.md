@@ -1,4 +1,7 @@
-# Frontend integration — verified December 1, 2026 (Pacific)
+# Frontend integration — updated December 2, 2026 (Pacific)
+
+Themes, static map demo, and repair-form helper were selectively imported from
+`frontend`, preserving the tested reporting layer. See [frontend sync](frontend-sync.md).
 
 ## URLs and source
 
@@ -17,8 +20,9 @@ backed up under /tmp/laundry-frontend-backup-20261201 before importing A's desig
 ## Design and behavior
 
 The original room screen, white cards, machine page, handwritten accents, fonts,
-phone/QR layout and setting dial are retained. frontend/src/styles.css is unchanged
-from A's branch. The live API is adapted into those existing view models.
+phone/QR layout and setting dial are retained. The styles and day/night themes now
+follow the teammate's frontend commit 0d1eff2. The live API is adapted into those
+existing view models; the separate map room is explicitly labelled demo.
 
 The existing report layout now supports fixed-choice problem and worked-fine
 reports using Grace's exact lists. Had a problem now uses independent checkboxes:
@@ -46,7 +50,7 @@ page after reload. A regression test covers that behavior.
 
 ## Verification
 
-- npm test: 17 tests passed.
+- npm test: 28 tests passed after selective integration.
 - Feature backend: 10 tests passed; separate from the reporting backend.
 - Patched backend: TypeScript check and all 100 tests passed.
 - npm run build: TypeScript and Vite production build passed.

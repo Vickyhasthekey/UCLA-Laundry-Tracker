@@ -1,7 +1,7 @@
 // Room screen: shared by the app (Room tab) and the QR website.
 import { useEffect, useState } from 'react';
 import { S, UI, emit, go, sheet, toast } from '../store';
-import { Btn, Chip, I, Tile } from '../components/ui';
+import { Btn, Chip, DemoNote, I, Tile } from '../components/ui';
 import { FloorMap } from '../components/FloorMap';
 import { counts, isWorking, mName, room, rowFor, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
@@ -12,11 +12,11 @@ import type { Kind, LoadPrefs, Machine, Row, Setting } from '../types';
 
 const loadTitle = (L: LoadPrefs) => `${L.thick} ${L.fabric.toLowerCase()} · ${L.full}`;
 
-function YourLoad() {
+function YourLoad({ rid }: { rid: string }) {
   const L = S.load;
   if (S.source === 'live') {
     const running = S.loads.filter(l => !l.done), first = running[0];
-    return <div className="px mb16"><div className="yourload" style={{ background: 'var(--blue, #add5f0)' }}><span className="tabmark" /><span className="yl-i">{I('timer',24)}</span><span className="yl-t"><b>Personal laundry timer</b><span>{first ? `${running.length} running · saved in this browser` : 'Choose a machine to start a timer'}</span></span><button type="button" className="yl-b" onClick={() => first ? go('timer',{loadId:first.id}) : toast('Choose a washer or dryer, enter its cycle time, then tap Start timer.')}>{first ? 'View timer' : 'How to start'}</button></div></div>;
+    return <div className="px mb16"><div className="yourload" style={{ background: 'var(--blue, #add5f0)' }}><span className="tabmark" /><span className="yl-i">{I('timer',24)}</span><span className="yl-t"><b>Personal laundry timer</b><span>{first ? `${running.length} running · saved in this browser` : room(rid).demo ? 'Sample machines · timers stay in this browser' : 'Choose a machine to start a timer'}</span></span><button type="button" className="yl-b" onClick={() => first ? go('timer',{loadId:first.id}) : toast('Choose a washer or dryer, enter its cycle time, then tap Start timer.')}>{first ? 'View timer' : 'How to start'}</button></div></div>;
   }
   return (
     <div className="px mb16"><div className="yourload"><span className="tabmark" /><span className="yl-i">{I('shirt', 24)}</span>
@@ -47,7 +47,7 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
         <Chip dark sel={kind === 'dryer'} count={S.source === 'live' ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
       </div>
       <p className="sub px24">{c.working} of {c.total} {S.source === 'live' ? 'reported working' : 'working'}</p>
-      {S.source === 'live' ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
+      {S.source === 'live' && !room(rid).demo ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
       {ms.length ? <div className="grid px">{ms.map(m => <Tile key={m.id} m={m} onClick={() => open(m)} />)}</div>
         : <div className="px"><div className="empty dark">No {kind}s in this room yet.</div></div>}
     </>
@@ -127,7 +127,7 @@ export function RoomView({ mode }: { mode?: 'web' }) {
   }, [rid, R.live]);
   return (
     <Screen dark pb={web ? 40 : 140}>
-      {web ? <div className="getapp"><span className="app-i">{I('washer', 16)}</span><span><b>Get the app</b><em>For timers and alerts</em></span><Btn kind="black" small onClick={() => sheet('getApp')}>Get app</Btn></div> : null}
+      {web ? <div className="getapp"><span className="app-i">{I('washer', 16)}</span><span><b>Student view</b><em>Reports and personal timers</em></span><Btn kind="black" small onClick={() => sheet('getApp')}>Open app view</Btn></div> : null}
       <div className="rhead">
         <div className="rtop">
           {web ? <span className="rlabel">Laundry room</span> : <button type="button" className="rlabel" onClick={() => sheet('rooms')}>{isHome ? 'Home room' : 'Laundry room'}{I('chevron-down', 16)}</button>}
@@ -142,9 +142,10 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         {R.live && live.state === 'loading' ? <p className="sub live-note">Loading the latest reports…</p> : null}
         {!isHome ? <div className="sethome"><Btn kind="grey" icon="home" small onClick={() => { if (web) { S.webHome = rid; toast('Saved in this browser'); } else A.setHome(rid); }}>Set as home</Btn></div> : null}
       </div>
-      <YourLoad />
+      {R.demo ? <DemoNote dark>Hedrick Summit floor-map demo · sample machines and local reports. These are separate from the shared reporting API.</DemoNote> : null}
+      <YourLoad rid={rid} />
       {S.load && view === 'grid' ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
-      <div className="px mt16"><button type="button" className="linkrow dark" onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button></div>
+      <div className="px mt16"><button type="button" className="linkrow dark" disabled={!!R.demo} onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button></div>
     </Screen>
   );
 }

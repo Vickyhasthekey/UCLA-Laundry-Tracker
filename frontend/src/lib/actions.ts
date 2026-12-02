@@ -3,6 +3,7 @@
 import { S, UI, emit, now, toast, back, go } from '../store';
 import { BASE_MIN, BROKEN, emptyRows } from '../data/sample';
 import { byId, lower, mName, room, shortSetting } from './machines';
+import { submission, describeReport } from './reporting-api';
 import { API_BASE } from './transport';
 import { live } from './live';
 import type { AdminReport, Kind, Load, Machine, MachineReport, Rating, Setting, Status } from '../types';
@@ -23,7 +24,7 @@ export async function startLoad(m: Machine, setting: Setting, durationMinutes?: 
   let id = 'L' + now(), t = now();
   let endsAt = t + (BASE_MIN[m.kind] + (m.kind === 'dryer' ? setting.extra : setting.extra * 6)) * M;
   if (m.live) { id = crypto.randomUUID(); endsAt = t + durationMinutes! * M; }
-  const load: Load = { id, machineId: m.id, kind: m.kind, setting: { ...setting }, startedAt: t, endsAt, done: false, ping: S.prefs.cycleDone, ...(m.live ? { scope: API_BASE } : {}) };
+  const load: Load = { id, machineId: m.id, kind: m.kind, setting: { ...setting }, startedAt: t, endsAt, done: false, previousStatus: m.status, ping: S.prefs.cycleDone, ...(S.source === 'live' ? { scope: API_BASE } : {}) };
   S.loads.unshift(load);
   Object.assign(m, { ...(m.live ? {} : { status: 'inuse' }), mine: load.id, startedAt: t, endsAt, updatedAt: t });
   if (S.load) S.lastLoad = { ...S.load };
@@ -44,7 +45,7 @@ export function addTime(load: Load, min = 9) {
 export function togglePing(load: Load) { load.ping = !load.ping; emit(); }
 export function cancelLoad(load: Load) {
   S.loads = S.loads.filter(l => l !== load);
-  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: 'free' }), mine: null, endsAt: null, updatedAt: now() });
+  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: m.status === 'inuse' ? load.previousStatus || 'free' : m.status }), mine: null, endsAt: null, updatedAt: now() });
 
   UI.sheet = null;
   if (UI.surface === 'web') UI.web.stack = UI.web.stack.filter(s => s.loadId !== load.id);
@@ -53,7 +54,7 @@ export function cancelLoad(load: Load) {
 }
 export function finishLoad(load: Load) {
   load.done = true; load.doneAt = now(); load.endsAt = Math.min(load.endsAt, now());
-  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: 'free' }), mine: null, endsAt: null, updatedAt: now() });
+  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: m.status === 'inuse' ? load.previousStatus || 'free' : m.status }), mine: null, endsAt: null, updatedAt: now() });
   // The QR website has no lock screen: say it on the page instead.
   if (load.ping) { if (m?.live) toast(`Your timer for ${mName(m)} has finished. Check the machine.`); else if (UI.surface === 'web') toast(`${m ? mName(m) : 'Your load'} is done`); else UI.lock = { loadId: load.id }; }
 }
@@ -66,6 +67,22 @@ export function dismissTimer(load: Load, report = false) {
 export function chooseSuggestedSetting(m: Machine, setting: Setting) {
   if (m.live) { S.preset = { ...(S.preset || {}), [m.id]:setting }; back(); back(); }
   else startLoad(m, setting);
+}
+
+/** The floor-map demo never sends reports to AWS. */
+export function submitDemo(m: Machine, outcome: 'worked_fine' | 'problem', values: string | string[]): string | null {
+  if (m.live) return 'Use the connected reporting form for this machine.';
+  try {
+    const body = submission(outcome, values, m.kind);
+    const id = 'demo-' + crypto.randomUUID();
+    const description = describeReport({ ...body, id, machineCode:m.id, createdAt:new Date().toISOString() });
+    m.reports.unshift({ id, kind:outcome === 'problem' ? 'problem' : 'worked', text:description, at:now(), same:0, mine:true });
+    emit(); return null;
+  } catch (error) { return error instanceof Error ? error.message : 'Choose a valid option.'; }
+}
+export function undoDemo(m: Machine, id: string) {
+  if (m.live) return;
+  m.reports = m.reports.filter(r => r.id !== id || !r.mine); emit();
 }
 
 // ---------- reports ----------
@@ -124,6 +141,7 @@ export async function sendReport(m: Machine, problem: string, details: string, s
 
 /** "Same here" on someone else's report (or on the machine's current problem). */
 export async function sameHere(m: Machine, r?: MachineReport) {
+  if (r?.kind === 'worked') { toast('Use Worked fine to report your own experience.'); return; }
   if (r ? r.mineSame : m.sameMine) return;
   if (m.live) {
     const err = await live.confirm(m, 'same_here', r ? r.id : m.openReportId || null);
