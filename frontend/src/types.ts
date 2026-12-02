@@ -42,6 +42,8 @@ export interface Machine {
   washId?: string | null;
   /** True when the machine came from the API rather than the sample data. */
   live?: boolean;
+  /** Render-only sample condition; never written back to inventory. */
+  demoInventory?: boolean;
   status: Status;
   loc: string;
   stack: string | null;

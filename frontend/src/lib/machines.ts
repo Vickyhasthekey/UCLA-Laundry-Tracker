@@ -1,5 +1,6 @@
 // Helpers for reading machines, rooms and settings, and for wording times.
 import { S, now } from '../store';
+import { inventoryView } from './demo-inventory';
 import { HEAT_LABEL, ROOMS } from '../data/sample';
 import type { Heat, Kind, Machine, Room, Row, Setting } from '../types';
 
@@ -55,6 +56,7 @@ export function shortSetting(kind: Kind, s: Setting) {
 export const rowSub = (kind: Kind, r: Row) => !r.d ? 'No reports' : kind === 'dryer' ? (r.extra ? `+${r.extra} min` : 'No extra time') : (r.extra ? '+1 rinse' : 'No extra rinse');
 
 export function tileLabel(m: Machine) {
+  if (m.demoInventory) return ({free:'Free',working:'Working',inuse:'In use',caution:'Caution',review:'Under review',out:'Out of order',unconfirmed:'Unconfirmed',unknown:'Unknown'}[m.status]) + ' · demo';
   switch (m.status) {
     case 'working': return 'Reported working';
     case 'unknown': return 'Unknown';
@@ -72,6 +74,7 @@ export const tileCls = (m: Pick<Machine, 'status'>): TileClass => ({ free: 'free
 /** The status line on a machine page: [bold lead, rest]. */
 export function sentence(m: Machine): [string, string] {
   const i = m.issue;
+  if (m.demoInventory) return ['Demo inventory.', tileLabel(m).replace(' · demo','') + '. Shared reports below still come from the API.'];
   if (m.live) {
     const lead = m.status === 'working' ? 'Reported working.' : m.status === 'out' ? 'Problem reported.' : m.status === 'caution' ? 'Mixed reports.' : 'Unknown.';
     return [lead, (m.backendReason || 'Open reports for the latest student experiences.')];
@@ -91,7 +94,7 @@ export function sentence(m: Machine): [string, string] {
   }
 }
 export function counts(roomId: string, kind: Kind) {
-  const ms = S.machines.filter(m => m.room === roomId && m.kind === kind);
+  const ms = S.machines.filter(m => m.room === roomId && m.kind === kind).map(inventoryView);
   return { total: ms.length, free: ms.filter(m => m.status === 'free').length, working: ms.filter(isWorking).length };
 }
 export const roomSub = (r: Room, suffix = '') => { const w = counts(r.id, 'washer'), d = counts(r.id, 'dryer'); return `${w.working}/${w.total} washers · ${d.working}/${d.total} dryers${suffix}`; };

@@ -39,14 +39,14 @@ export const reportingAdapter = {
   async rooms(): Promise<RoomSummary[]> {
     const result = await reporting.rooms();
     const rooms = result.rooms;
-    return rooms.sort((a,b) => Number(b.roomId === HEDRICK_ROOM) - Number(a.roomId === HEDRICK_ROOM)).map(room => ({ id: room.roomId, name: `${room.hall} · ${room.name}`, washers: { total: 0, working: 0, free: 0 }, dryers: { total: 0, working: 0, free: 0 } }));
+    return rooms.sort((a,b) => Number(b.roomId === HEDRICK_ROOM) - Number(a.roomId === HEDRICK_ROOM)).map(room => ({ id: room.roomId, name: room.roomId === HEDRICK_ROOM ? room.hall : `${room.hall} · ${room.name}`, washers: { total: 0, working: 0, free: 0 }, dryers: { total: 0, working: 0, free: 0 } }));
   },
   async room(id: string): Promise<RoomDetail> {
     const [result, rooms] = await Promise.all([reporting.machines(id), reporting.rooms()]);
     for (const machine of result.machines) kinds.set(machine.code, machine.type);
     const room = rooms.rooms.find(room => room.roomId === id);
     const counts = (type: Machine['type']) => ({ total: result.machines.filter(machine => machine.type === type).length, working: result.machines.filter(machine => machine.type === type && machine.status === 'works').length, free: 0 });
-    return { id, name: room ? `${room.hall} · ${room.name}` : id, hasMap: id === HEDRICK_ROOM, washers: counts('washer'), dryers: counts('dryer'), machines: result.machines.map(summary) };
+    return { id, name: room ? (room.roomId === HEDRICK_ROOM ? room.hall : `${room.hall} · ${room.name}`) : id, hasMap: id === HEDRICK_ROOM, washers: counts('washer'), dryers: counts('dryer'), machines: result.machines.map(summary) };
   },
   machine: detail,
   async submit(code: string, kind: Machine['type'], outcome: Submission['outcome'], value: string | string[]) {

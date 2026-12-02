@@ -16,9 +16,12 @@ are visible to other browsers. Owner-only Undo survives reload. Clothes tips cal
 Amazon Bedrock for the selected Hedrick machine. Personal timers support a chosen
 duration and survive immediate reload, but remain private to that browser.
 
-The map provides layout metadata only. It imports no generated report history,
-working/broken statuses, setting success statistics, or fake occupancy. New
-machines start unknown. The legend and room totals distinguish reported condition
+In normal mode, the map displays API conditions and new machines start unknown.
+The **Demo** button restores the original colored inventory conditions for demo
+day and displays the inventory notice. This is a presentation overlay: API IDs,
+shared reports and real AI requests remain unchanged. Switching Demo off reveals
+the latest API conditions, including changes received while demo mode was on.
+No sample reports, statistics or machine statuses are written to AWS. The legend and room totals distinguish reported condition
 from free/in-use availability. Live WASH availability still needs a verified room
 code and machine mapping.
 
@@ -55,7 +58,7 @@ fast refresh from dropping a new timer.
 
 ## Verification
 
-- 31 frontend tests, including live Hedrick inventory, report submission, layout
+- 35 frontend tests, including live Hedrick inventory, report submission, layout
   metadata, legacy links, immediate timer persistence and the earlier regressions.
 - 14 infrastructure tests, including seed conflict rejection, read-only default,
   selected-Region protection and preserving existing machine state on repeat runs.

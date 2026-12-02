@@ -6,6 +6,7 @@ import { FloorMap } from '../components/FloorMap';
 import { counts, isWorking, mName, room, rowFor, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
 import { api, type Recommendations } from '../lib/api';
+import { demoInventoryEnabled } from '../lib/demo-inventory';
 import { refreshRoom, toProfile } from '../lib/live';
 import { Screen } from './Screen';
 import type { Kind, LoadPrefs, Machine, Row, Setting } from '../types';
@@ -28,12 +29,13 @@ function YourLoad({ rid }: { rid: string }) {
 }
 
 function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open: (m: Machine) => void }) {
+  const preview = demoInventoryEnabled(rid);
   const kind = S.kindTab, cw = counts(rid, 'washer'), cd = counts(rid, 'dryer'), c = kind === 'washer' ? cw : cd;
   if (view === 'map') return (
     <>
       <div className="sum2 px">
-        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{S.source === 'live' ? `${cw.total} total` : `${cw.free} free`}</b><em>{cw.working}/{cw.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
-        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{S.source === 'live' ? `${cd.total} total` : `${cd.free} free`}</b><em>{cd.working}/{cd.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
+        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{(S.source === 'live' && !preview) ? `${cw.total} total` : `${cw.free} free`}</b><em>{cw.working}/{cw.total} {(S.source === 'live' && !preview) ? 'reported working' : 'working'}</em></button>
+        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{(S.source === 'live' && !preview) ? `${cd.total} total` : `${cd.free} free`}</b><em>{cd.working}/{cd.total} {(S.source === 'live' && !preview) ? 'reported working' : 'working'}</em></button>
       </div>
       <p className="hint px24">Tap a machine to open it</p>
       <div className="px"><div className="mapcard"><FloorMap roomId={rid} onPick={open} /></div></div>
@@ -43,11 +45,11 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
   return (
     <>
       <div className="pills px">
-        <Chip dark sel={kind === 'washer'} count={S.source === 'live' ? cw.total + ' total' : cw.free + ' free'} onClick={() => { S.kindTab = 'washer'; emit(); }}>Washers</Chip>
-        <Chip dark sel={kind === 'dryer'} count={S.source === 'live' ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
+        <Chip dark sel={kind === 'washer'} count={(S.source === 'live' && !preview) ? cw.total + ' total' : cw.free + ' free'} onClick={() => { S.kindTab = 'washer'; emit(); }}>Washers</Chip>
+        <Chip dark sel={kind === 'dryer'} count={(S.source === 'live' && !preview) ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
       </div>
-      <p className="sub px24">{c.working} of {c.total} {S.source === 'live' ? 'reported working' : 'working'}</p>
-      {S.source === 'live' && !room(rid).demo ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
+      <p className="sub px24">{c.working} of {c.total} {(S.source === 'live' && !preview) ? 'reported working' : 'working'}</p>
+      {(S.source === 'live' && !preview) && !room(rid).demo ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
       {ms.length ? <div className="grid px">{ms.map(m => <Tile key={m.id} m={m} onClick={() => open(m)} />)}</div>
         : <div className="px"><div className="empty dark">No {kind}s in this room yet.</div></div>}
     </>

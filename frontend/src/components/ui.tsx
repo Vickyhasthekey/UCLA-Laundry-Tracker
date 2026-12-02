@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { ICONS } from '../data/icons';
 import { S, now } from '../store';
+import { inventoryView } from '../lib/demo-inventory';
 import { availabilityText } from '../lib/availability';
 import { clock, mName, tileCls, tileLabel } from '../lib/machines';
 import type { Machine } from '../types';
@@ -32,13 +33,13 @@ const STK: Record<Machine['status'], [string, string]> = { free: ['free', 'check
 export function Sticker({ m }: { m: Machine }) { const [c, i] = STK[m.status]; return <span className={'sticker s-' + c}>{I(i, 22)}</span>; }
 
 const TILE_ICON = { free: 'check', inuse: 'timer', caution: 'alert', out: 'flag', unconf: 'help' } as const;
-export function Tile({ m, onClick }: { m: Machine; onClick: () => void }) {
-  const c = tileCls(m);
+export function Tile({ m: raw, onClick }: { m: Machine; onClick: () => void }) {
+  const m = inventoryView(raw), c = tileCls(m);
   return (
     <button type="button" className={'tile t-' + c + (m.mine ? ' mine' : '')} onClick={onClick} aria-label={`${mName(m)}, ${tileLabel(m)}`}>
       <span className="tab" />
       <span className="tile-head"><span className="kind">{m.kind === 'dryer' ? 'Dryer' : 'Washer'}</span><span className="badge">{I(TILE_ICON[c], 14)}</span></span>
-      <span className="num">{m.num}</span><span className="st">{tileLabel(m)}{m.live ? <small style={{ display: 'block', marginTop: 4 }}>WASH: {availabilityText(m.availability)}</small> : null}</span>
+      <span className="num">{m.num}</span><span className="st">{tileLabel(m)}{m.live && !m.demoInventory ? <small style={{ display: 'block', marginTop: 4 }}>WASH: {availabilityText(m.availability)}</small> : null}</span>
     </button>
   );
 }
