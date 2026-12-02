@@ -1,0 +1,393 @@
+/* Theme: Westwood Sky
+ * Blue sky gradient backgrounds with frosted-glass white cards, UCLA Blue and Gold accents.
+ * Every rule is scoped to html[data-theme="westwood-sky"] so it only applies when this theme is picked
+ * (demo bar picker, or ?theme=westwood-sky in the address).
+ *
+ * How the sky works: the scrolling body of a "dark" screen carries a light sky (ink text passes on all of it),
+ * and the screen's header (room name / big title) carries the saturated top of the sky as a pseudo-element
+ * that fades out behind the first opaque card under it. So white text only ever sits on the deep top,
+ * ink text only on the light part, and the fade itself is hidden behind a card, whatever the title length.
+ *
+ * Contrast (WCAG): #fff on sky top #1758AB 6.95, on #2272CF 4.80 · #16324F on light sky #6FB8FF 6.22 (lightest stop higher)
+ * #16324F on glass over deepest sky 9.93 · muted #4A5D74 on glass 5.12 · #fff on UCLA Blue #2774AE 5.01
+ * #0B1F33 on Gold #FFD100 13+ · #0B1F33 on dryer Lighter Blue #8BB8E8 9.1 · #fff on in-use navy #16324F 13.10. */
+
+html[data-theme="westwood-sky"]{
+  --ink:#0B1F33;            /* near-black navy: text on light surfaces and status tiles */
+  --sky-ink:#16324F;        /* text on sky and glass */
+  --sky-muted:#4A5D74;      /* secondary text on glass (5.1:1 worst case) */
+  --sky-top:#1758AB;
+  --sky-mid:#2272CF;        /* where white header text ends */
+  --sky-1:#6FB8FF;          /* light sky, from here on ink text */
+  --sky-2:#9DD0FF;
+  --sky-3:#CBE8FF;
+  --sky-4:#E4F2FF;
+  --ub:#2774AE;             /* UCLA Blue: selection and primary actions */
+  --ub-dk:#005587;
+  --gold:#FFD100;           /* UCLA Gold: the sun accent (Your load, mine, badges) */
+  --navy:#16324F;           /* in-use tiles, dark buttons */
+  --glass:rgba(255,255,255,.8);
+  --glass-line:rgba(255,255,255,.65);
+  --glass-shadow:0 6px 20px rgba(22,50,79,.12);
+  --grey:#EEF5FD;           /* light pages: a very light sky tint */
+  --grey-2:#DCE8F5;
+  --yellow:#2774AE;         /* base highlight token -> UCLA Blue (toggles, mark, dial pointer, badges) */
+  --amber:#FFA33A;          /* caution: pushed warmer so it never reads as the gold accent */
+  --blue:#8BB8E8;           /* free dryers: UCLA Lighter Blue, same as Campus Light (ink 9.1:1) */
+  --unknown:#B9C0C8;
+  --dark:#0E2A47;           /* trays, dark sheets, admin side bar */
+  --g1:#183A5E;
+  --g2:#22496F;
+  --line:rgba(255,255,255,.1);
+}
+html[data-theme="westwood-sky"] body{background:#0B2440}
+html[data-theme="westwood-sky"] .solo{background:#0B2440}
+html[data-theme="westwood-sky"] .phone{background:var(--sky-4);box-shadow:0 0 0 8px #1B3552,0 30px 80px rgba(0,20,50,.55)}
+html[data-theme="westwood-sky"] :focus-visible{outline-color:var(--ub)}
+
+/* Bare .yellow means caution (admin pills, report icons): keep it amber. Accent uses get their own rules below. */
+html[data-theme="westwood-sky"] .yellow{background:var(--amber)}
+
+/* ======================= sky screens (room, onboarding, My loads, account, QR page) ======================= */
+html[data-theme="westwood-sky"] .screen.dark{background:var(--sky-4);color:var(--sky-ink)}
+html[data-theme="westwood-sky"] .screen.dark .scroll{isolation:isolate;background:linear-gradient(180deg,var(--sky-1) 0,var(--sky-2) 520px,var(--sky-3) 940px,var(--sky-4) 1400px) local;background-color:var(--sky-4)}
+html[data-theme="westwood-sky"] .sbar.dark{background:rgba(23,88,171,.92);color:#fff;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+/* the deep top of the sky, attached to each screen's header */
+html[data-theme="westwood-sky"] .screen.dark .rhead,
+html[data-theme="westwood-sky"] .screen.dark .title56,
+html[data-theme="westwood-sky"] .screen.dark .title48{position:relative;--fe:58px;--fl:58px}
+html[data-theme="westwood-sky"] .screen.dark .rhead::before,
+html[data-theme="westwood-sky"] .screen.dark .title56::before,
+html[data-theme="westwood-sky"] .screen.dark .title48::before{content:"";position:absolute;z-index:-1;top:-420px;bottom:calc(-1 * var(--fe));left:-24px;right:-24px;pointer-events:none;
+  background:linear-gradient(0deg,rgba(34,114,207,0) 0,var(--sky-mid) var(--fl),#1E68C2 calc(var(--fl) + 140px),var(--sky-top) calc(var(--fl) + 360px))}
+html[data-theme="westwood-sky"] .screen.dark .rhead::before{left:0;right:0}
+/* fade lengths: each ends inside the first card under the header */
+html[data-theme="westwood-sky"] .screen.dark .rhead{--fe:68px;--fl:68px}            /* behind Your load */
+html[data-theme="westwood-sky"] .screen.dark .title48{--fe:60px;--fl:60px}           /* behind the search field */
+html[data-theme="westwood-sky"] .screen.dark .title56{--fe:58px;--fl:58px}           /* behind Start a load */
+html[data-theme="westwood-sky"] .screen.dark .title56:has(+ .demo-note){--fe:98px;--fl:98px}
+html[data-theme="westwood-sky"] .screen.dark .title56:has(+ .lbl){--fe:112px;--fl:112px}  /* Account: behind the home room card */
+
+/* text on the deep top: white */
+html[data-theme="westwood-sky"] .screen.dark .light,
+html[data-theme="westwood-sky"] .screen.dark .roomname{color:#fff}
+html[data-theme="westwood-sky"] .screen.dark .rlabel{color:#fff;opacity:.92}
+html[data-theme="westwood-sky"] .screen.dark .rhead .sub{color:#fff;opacity:1}
+html[data-theme="westwood-sky"] .screen.dark .title56 + .lbl{color:#fff;opacity:1}
+html[data-theme="westwood-sky"] .screen.dark .title56 + .demo-note{color:#fff}
+html[data-theme="westwood-sky"] .screen.dark .title56 + .demo-note b{background:#fff;color:var(--ub)}
+html[data-theme="westwood-sky"] .screen.dark .rhead :focus-visible{outline-color:var(--gold)}
+
+/* text on the light sky: full-strength sky ink (6.2:1 on the most saturated stop) */
+html[data-theme="westwood-sky"] .screen.dark .lbl{color:var(--sky-ink);opacity:1;font-weight:600}
+html[data-theme="westwood-sky"] .screen.dark .sub,
+html[data-theme="westwood-sky"] .screen.dark .hint{color:var(--sky-ink);opacity:1}
+html[data-theme="westwood-sky"] .demo-note.dark{color:var(--sky-ink)}
+html[data-theme="westwood-sky"] .demo-note b,
+html[data-theme="westwood-sky"] .demobadge{background:var(--ub);color:#fff}
+html[data-theme="westwood-sky"] .demo-banner b{background:var(--ub);color:#fff}
+html[data-theme="westwood-sky"] .empty.dark{border-color:rgba(22,50,79,.38);background:rgba(255,255,255,.42);opacity:1;color:var(--sky-ink)}
+
+/* view toggle (on the deep top): frosted, the chosen view in white */
+html[data-theme="westwood-sky"] .vtog{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+html[data-theme="westwood-sky"] .vtog button{color:#fff}
+html[data-theme="westwood-sky"] .vtog button.on{background:#fff;color:var(--ub)}
+
+/* glass cards on the sky */
+html[data-theme="westwood-sky"] .screen.dark .search,
+html[data-theme="westwood-sky"] .roomrow.dark,
+html[data-theme="westwood-sky"] .linkrow.dark,
+html[data-theme="westwood-sky"] .drow,
+html[data-theme="westwood-sky"] .dcard,
+html[data-theme="westwood-sky"] .screen.dark .homecard,
+html[data-theme="westwood-sky"] .screen.dark .donecard,
+html[data-theme="westwood-sky"] .screen.dark .getapp,
+html[data-theme="westwood-sky"] .screen.dark .pick.grey{background:var(--glass);color:var(--sky-ink);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:inset 0 0 0 1px var(--glass-line),var(--glass-shadow)}
+html[data-theme="westwood-sky"] .screen.dark .search{color:var(--sky-muted)}
+html[data-theme="westwood-sky"] .screen.dark .search input{color:var(--sky-ink)}
+html[data-theme="westwood-sky"] .screen.dark .search input::placeholder{color:var(--sky-muted)}
+html[data-theme="westwood-sky"] .drow em,
+html[data-theme="westwood-sky"] .screen.dark .rr-s,
+html[data-theme="westwood-sky"] .screen.dark .getapp em,
+html[data-theme="westwood-sky"] .screen.dark .donecard em{color:var(--sky-muted);opacity:1}
+html[data-theme="westwood-sky"] .drow2+.drow2{border-top-color:rgba(22,50,79,.12)}
+html[data-theme="westwood-sky"] .screen.dark .mapcard{box-shadow:var(--glass-shadow)}
+
+/* room rows (onboarding) */
+html[data-theme="westwood-sky"] .roomrow.dark .rr-i{background:#DAEBFE;color:var(--sky-ink)}
+html[data-theme="westwood-sky"] .rr-radio{box-shadow:inset 0 0 0 1.5px rgba(22,50,79,.5)}
+html[data-theme="westwood-sky"] .roomrow.sel,
+html[data-theme="westwood-sky"] .roomrow.dark.sel{background:var(--ub);color:#fff;box-shadow:0 8px 22px rgba(23,88,171,.3)}
+html[data-theme="westwood-sky"] .roomrow.sel .rr-i{background:rgba(255,255,255,.2);color:#fff}
+html[data-theme="westwood-sky"] .roomrow.sel .rr-s{color:#fff;opacity:.95}
+html[data-theme="westwood-sky"] .roomrow.sel .rr-check{background:#fff;color:var(--ub)}
+html[data-theme="westwood-sky"] .homebadge{background:var(--navy);color:#fff}
+html[data-theme="westwood-sky"] .roomrow.sel .homebadge{background:#fff;color:var(--ub)}
+
+/* filter pills (Washers / Dryers) */
+html[data-theme="westwood-sky"] .chip.dark{background:rgba(255,255,255,.6);color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+html[data-theme="westwood-sky"] .chip.dark .cnt{background:rgba(22,50,79,.1)}
+html[data-theme="westwood-sky"] .chip.dark.sel{background:var(--ub);color:#fff;box-shadow:0 6px 16px rgba(23,88,171,.28)}
+html[data-theme="westwood-sky"] .chip.dark.sel .cnt{background:rgba(255,255,255,.2)}
+
+/* buttons on the sky */
+html[data-theme="westwood-sky"] .screen.dark .b-grey{background:rgba(255,255,255,.85);color:var(--sky-ink);box-shadow:inset 0 0 0 1px var(--glass-line),var(--glass-shadow);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-theme="westwood-sky"] .screen.dark .link,
+html[data-theme="westwood-sky"] .screen.dark .link.light{color:var(--sky-ink);opacity:1}
+html[data-theme="westwood-sky"] .bottom-fixed{background:linear-gradient(rgba(203,232,255,0),rgba(203,232,255,.94) 38%)}
+
+/* Your load: the sun */
+html[data-theme="westwood-sky"] .yourload{background:var(--gold);color:var(--ink);box-shadow:0 10px 26px rgba(120,90,0,.18)}
+html[data-theme="westwood-sky"] .yourload .tabmark{background:rgba(11,31,51,.2)}
+html[data-theme="westwood-sky"] .yl-i{background:rgba(255,255,255,.5)}
+html[data-theme="westwood-sky"] .yl-t span{opacity:.78}
+html[data-theme="westwood-sky"] .yl-b{background:var(--navy);color:#fff}
+html[data-theme="westwood-sky"] .yl-x{background:rgba(11,31,51,.1)}
+
+/* status tiles */
+html[data-theme="westwood-sky"] .tile{box-shadow:0 4px 14px rgba(22,50,79,.12)}
+html[data-theme="westwood-sky"] .tile .kind,
+html[data-theme="westwood-sky"] .tile .st{opacity:.84}
+html[data-theme="westwood-sky"] .t-out .kind,
+html[data-theme="westwood-sky"] .t-out .st{opacity:1}
+html[data-theme="westwood-sky"] .t-inuse{background:var(--navy);color:#fff}
+html[data-theme="westwood-sky"] .tile.t-inuse{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 4px 14px rgba(22,50,79,.2)}
+html[data-theme="westwood-sky"] .t-inuse .tab{background:rgba(255,255,255,.24)}
+html[data-theme="westwood-sky"] .t-inuse .badge{background:rgba(255,255,255,.14)}
+html[data-theme="westwood-sky"] .tile.t-inuse .st,
+html[data-theme="westwood-sky"] .tile.t-inuse .kind{opacity:.82}
+html[data-theme="westwood-sky"] .t-unconf{background:#F4F9FF;border-color:rgba(11,31,51,.45)}
+html[data-theme="westwood-sky"] .tile.mine{box-shadow:inset 0 0 0 3px var(--gold),0 4px 14px rgba(22,50,79,.2)}
+html[data-theme="westwood-sky"] .s-inuse{background:var(--navy)}
+html[data-theme="westwood-sky"] .s-unconf{background:#fff}
+
+/* summary + pick cards: secondary text a touch stronger */
+html[data-theme="westwood-sky"] .sumcard{box-shadow:0 6px 18px rgba(22,50,79,.12)}
+html[data-theme="westwood-sky"] .sumcard span,
+html[data-theme="westwood-sky"] .sumcard em{opacity:.85}
+html[data-theme="westwood-sky"] .pick{box-shadow:0 6px 18px rgba(22,50,79,.12)}
+html[data-theme="westwood-sky"] .pk-t em,
+html[data-theme="westwood-sky"] .pk-t span{opacity:.85}
+html[data-theme="westwood-sky"] .pick.grey .pk-n{background:#DAEBFE}
+html[data-theme="westwood-sky"] .pk-c{background:var(--navy);color:#fff}
+
+/* floor map */
+/* Map cells without outlines (the user prefers the clean Bruin Night map). */
+html[data-theme="westwood-sky"] .floormap .cell:has(.mn.w) rect[style]{fill:#8A95A5!important}
+html[data-theme="westwood-sky"] .legend.mapkey span:nth-child(3) i{background:#8A95A5!important}
+html[data-theme="westwood-sky"] .legend.mapkey i{box-shadow:inset 0 0 0 1px rgba(11,31,51,.35)}
+html[data-theme="westwood-sky"] .legend.mapkey{color:rgba(11,31,51,.78)}
+html[data-theme="westwood-sky"] .floormap .ml{fill:rgba(11,31,51,.66)}
+html[data-theme="westwood-sky"] .floormap .ma{fill:rgba(11,31,51,.7)}
+html[data-theme="westwood-sky"] .floormap .cell:focus-visible rect{stroke:var(--ub);stroke-width:2.5}
+
+/* dock: frosted glass */
+html[data-theme="westwood-sky"] .dock{background:rgba(255,255,255,.8);-webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),0 12px 30px rgba(22,50,79,.25)}
+html[data-theme="westwood-sky"] .dk{color:var(--sky-ink)}
+html[data-theme="westwood-sky"] .dk.on{background:var(--ub);color:#fff}
+html[data-theme="westwood-sky"] .dk-plus{background:var(--navy);color:#fff;box-shadow:none}
+html[data-theme="westwood-sky"] .badge-n{background:var(--gold);color:var(--ink);font-weight:600}
+
+/* My loads */
+html[data-theme="westwood-sky"] .runcard.yellow{background:var(--ub);color:#fff;box-shadow:0 10px 26px rgba(23,88,171,.3)}
+html[data-theme="westwood-sky"] .runcard.yellow .tabmark{background:rgba(255,255,255,.3)}
+html[data-theme="westwood-sky"] .runcard.yellow .thumb{background:#fff;color:var(--ub)}
+html[data-theme="westwood-sky"] .runcard.yellow .rc-go{background:rgba(255,255,255,.2)}
+html[data-theme="westwood-sky"] .runcard.yellow .rc-t em,
+html[data-theme="westwood-sky"] .runcard.yellow .rc-f{opacity:1}
+html[data-theme="westwood-sky"] .runcard.yellow .phase{background:#fff;color:var(--ub)}
+html[data-theme="westwood-sky"] .runcard.yellow .prog{background:rgba(255,255,255,.3)}
+html[data-theme="westwood-sky"] .runcard.yellow .prog i,
+html[data-theme="westwood-sky"] .runcard.yellow .prog u{background:#fff}
+html[data-theme="westwood-sky"] .runcard.yellow .prog u{box-shadow:0 0 0 3px var(--ub),0 0 0 4.5px rgba(255,255,255,.5)}
+html[data-theme="westwood-sky"] .runcard.blue{background:var(--blue);box-shadow:0 10px 26px rgba(22,50,79,.15)}
+html[data-theme="westwood-sky"] .runcard.blue .rc-t em,
+html[data-theme="westwood-sky"] .runcard.blue .rc-f{opacity:.85}
+html[data-theme="westwood-sky"] .phase{background:var(--navy);color:#fff}
+html[data-theme="westwood-sky"] .thumb.yellow{background:var(--ub);color:#fff}
+html[data-theme="westwood-sky"] .stat.coral,
+html[data-theme="westwood-sky"] .stat.green,
+html[data-theme="westwood-sky"] .stat.blue{box-shadow:0 6px 18px rgba(22,50,79,.12)}
+html[data-theme="westwood-sky"] .stat.green span,html[data-theme="westwood-sky"] .stat.green small,
+html[data-theme="westwood-sky"] .stat.blue span,html[data-theme="westwood-sky"] .stat.blue small{opacity:.88}
+html[data-theme="westwood-sky"] .stat.coral span,html[data-theme="westwood-sky"] .stat.coral small{opacity:1}
+/* "Loads this week" is yours, not broken: gold like Your load, not red (#0B1F33 on gold 13+:1). */
+html[data-theme="westwood-sky"] .stat.coral{background:var(--gold);color:var(--ink)}
+
+/* Account */
+html[data-theme="westwood-sky"] .screen.dark .homecard .rr-i{background:#DAEBFE;color:var(--sky-ink)}
+html[data-theme="westwood-sky"] .tog.dark{background:#8396AD}
+html[data-theme="westwood-sky"] .tog.dark span{background:#fff}
+html[data-theme="westwood-sky"] .tog.dark.on{background:var(--ub)}
+html[data-theme="westwood-sky"] .tog.dark.on span{background:#fff}
+
+/* QR web page chrome */
+html[data-theme="westwood-sky"] .webchrome{background:rgba(23,88,171,.95);border-bottom-color:rgba(255,255,255,.12)}
+html[data-theme="westwood-sky"] .webchrome .url{background:rgba(255,255,255,.16);opacity:1}
+html[data-theme="westwood-sky"] .getapp .app-i{background:var(--ub);color:#fff}
+
+/* ======================= light pages (machine, report, tips, timer) ======================= */
+html[data-theme="westwood-sky"] .screen.grey{background:#F5F9FE}
+html[data-theme="westwood-sky"] .screen.grey .scroll{background:linear-gradient(180deg,#D9EBFF 0,#E8F2FE 300px,#F2F7FE 700px,#F5F9FE 1100px) local}
+html[data-theme="westwood-sky"] .sbar{background:rgba(217,235,255,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-theme="westwood-sky"] .bottom-fixed.grey{background:linear-gradient(rgba(245,249,254,0),#F5F9FE 35%)}
+html[data-theme="westwood-sky"] .card,
+html[data-theme="westwood-sky"] .screen.grey .linkrow,
+html[data-theme="westwood-sky"] .opt,
+html[data-theme="westwood-sky"] .ta,
+html[data-theme="westwood-sky"] .inputbox,
+html[data-theme="westwood-sky"] .screen.grey .mapcard{box-shadow:0 4px 16px rgba(22,50,79,.07),inset 0 0 0 1px rgba(22,50,79,.04)}
+html[data-theme="westwood-sky"] .card.blue{background:var(--blue)}
+html[data-theme="westwood-sky"] .ibtn.t-grey{background:rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(22,50,79,.08)}
+html[data-theme="westwood-sky"] .b-grey{background:#fff;color:var(--ink);box-shadow:0 2px 10px rgba(22,50,79,.08),inset 0 0 0 1px rgba(22,50,79,.06)}
+html[data-theme="westwood-sky"] .b-black{background:var(--navy);color:#fff;box-shadow:none}
+html[data-theme="westwood-sky"] .b-dark{background:var(--g2);color:#fff}
+html[data-theme="westwood-sky"] .b-yellow{background:var(--ub);color:#fff;box-shadow:0 8px 20px rgba(23,88,171,.28)}
+html[data-theme="westwood-sky"] .b-yellow:active:not(:disabled){background:var(--ub-dk)}
+html[data-theme="westwood-sky"] .chip{background:#fff;box-shadow:inset 0 0 0 1px rgba(22,50,79,.1)}
+html[data-theme="westwood-sky"] .chip.sel{background:var(--navy);color:#fff;box-shadow:none}
+html[data-theme="westwood-sky"] .opt.sel{background:var(--ub);color:#fff;box-shadow:0 8px 20px rgba(23,88,171,.25)}
+html[data-theme="westwood-sky"] .opt.sel em{opacity:1}
+html[data-theme="westwood-sky"] .opt.sel .radio{background:#fff;color:var(--ub);box-shadow:none}
+html[data-theme="westwood-sky"] .opt .radio{box-shadow:inset 0 0 0 1.5px rgba(11,31,51,.4)}
+html[data-theme="westwood-sky"] mark{background:var(--ub);color:#fff}
+html[data-theme="westwood-sky"] .tog{background:#8396AD}
+html[data-theme="westwood-sky"] .tog.on{background:var(--ub)}
+html[data-theme="westwood-sky"] .tog.on span{background:#fff}
+html[data-theme="westwood-sky"] .ticks i{background:#C9DBEE}
+html[data-theme="westwood-sky"] .ticks i.on{background:var(--ub)}
+html[data-theme="westwood-sky"] .same.on{background:var(--navy);color:#fff}
+html[data-theme="westwood-sky"] .steps li::before{background:var(--ub);color:#fff}
+html[data-theme="westwood-sky"] .dotpulse{background:var(--ub)}
+html[data-theme="westwood-sky"] .bar{background:#DCE8F5}
+
+/* secondary text on light pages: base opacities (.45-.6) fall under 4.5:1 on the tint, lift them to .72 (6.0:1+) */
+html[data-theme="westwood-sky"] .screen.grey .muted,html[data-theme="westwood-sky"] .sheet .muted,
+html[data-theme="westwood-sky"] .screen.grey .sub,html[data-theme="westwood-sky"] .screen.grey .hint,html[data-theme="westwood-sky"] .hint-c,
+html[data-theme="westwood-sky"] .tlabels,html[data-theme="westwood-sky"] .src,html[data-theme="westwood-sky"] .rtime,html[data-theme="westwood-sky"] .loc,
+html[data-theme="westwood-sky"] .wl span,html[data-theme="westwood-sky"] .rt em,html[data-theme="westwood-sky"] .caret,html[data-theme="westwood-sky"] .legend:not(.mapkey),
+html[data-theme="westwood-sky"] .opt em,html[data-theme="westwood-sky"] .sheet .lbl,html[data-theme="westwood-sky"] .tcol em,html[data-theme="westwood-sky"] .pop-h em{opacity:.72}
+
+/* heat dial */
+html[data-theme="westwood-sky"] .dial-svg circle:first-child{fill:#DCE8F5}
+html[data-theme="westwood-sky"] .dial-svg path{stroke:var(--navy)}
+html[data-theme="westwood-sky"] .dial-svg circle[style]{stroke:#fff;stroke-width:3}
+html[data-theme="westwood-sky"] .dial-start{background:var(--ub);color:#fff;box-shadow:0 8px 22px rgba(23,88,171,.35)}
+html[data-theme="westwood-sky"] .dial-start span{opacity:1}
+html[data-theme="westwood-sky"] .dial-opt{background:#fff;box-shadow:inset 0 0 0 1px rgba(22,50,79,.1)}
+html[data-theme="westwood-sky"] .dial-opt.sel{background:var(--navy);color:#fff;box-shadow:none}
+
+/* timer tray + rating (deep navy) */
+html[data-theme="westwood-sky"] .tray{box-shadow:0 -12px 32px rgba(14,42,71,.25)}
+html[data-theme="westwood-sky"] .tray .stat span,
+html[data-theme="westwood-sky"] .tray .stat small{opacity:.75}
+html[data-theme="westwood-sky"] .stat.yellow{background:#8BB8E8;color:var(--ink)}
+html[data-theme="westwood-sky"] .tray .stat.yellow span,
+html[data-theme="westwood-sky"] .tray .stat.yellow small{opacity:.85}
+html[data-theme="westwood-sky"] .tray .b-grey{background:#fff;color:var(--ink);box-shadow:none}
+html[data-theme="westwood-sky"] .tray .tog.dark{background:rgba(255,255,255,.28)}
+html[data-theme="westwood-sky"] .tray .tog.dark.on{background:#4A9BEA}
+html[data-theme="westwood-sky"] .tray .tog.dark.on span{background:#fff}
+html[data-theme="westwood-sky"] .tq span{opacity:.75}
+html[data-theme="westwood-sky"] .rate4 button:hover{background:#2B5580}
+html[data-theme="westwood-sky"] .rate4 button:active{background:var(--ub);color:#fff}
+html[data-theme="westwood-sky"] .tray .b-yellow{box-shadow:none}
+
+/* sheets, pop-ups, toasts */
+html[data-theme="westwood-sky"] .sheet{background:var(--grey)}
+html[data-theme="westwood-sky"] .scrim{background:rgba(8,30,56,.5)}
+html[data-theme="westwood-sky"] .scrim.light{background:rgba(8,30,56,.38)}
+html[data-theme="westwood-sky"] .trow.grey{box-shadow:0 2px 10px rgba(22,50,79,.06)}
+html[data-theme="westwood-sky"] .toast{background:var(--dark);box-shadow:0 10px 30px rgba(8,30,56,.4)}
+html[data-theme="westwood-sky"] .toast.act button{color:#9CCBFF}
+html[data-theme="westwood-sky"] .banner,
+html[data-theme="westwood-sky"] .pop{box-shadow:0 16px 40px rgba(8,30,56,.35)}
+html[data-theme="westwood-sky"] .washbox{background:#fff;box-shadow:inset 0 0 0 1px rgba(22,50,79,.1)}
+
+/* lock screen: a sunny sky instead of black */
+html[data-theme="westwood-sky"] .lock{background:linear-gradient(180deg,#0F3E7A 0,#1B66C4 48%,#4F9EEE 100%)}
+html[data-theme="westwood-sky"] .wall .b1{background:rgba(255,209,0,.55)}
+html[data-theme="westwood-sky"] .wall .b2{background:rgba(139,184,232,.45)}
+html[data-theme="westwood-sky"] .wall .b3{background:rgba(255,255,255,.3)}
+html[data-theme="westwood-sky"] .lk-close{background:rgba(14,42,71,.6);color:#fff}
+
+/* ======================= admin ======================= */
+html[data-theme="westwood-sky"] .admin,
+html[data-theme="westwood-sky"] .signin{background:var(--grey)}
+html[data-theme="westwood-sky"] .aside{background:linear-gradient(180deg,#123A66 0,var(--dark) 70%)}
+html[data-theme="westwood-sky"] .anav button.on{background:#fff;color:var(--ink)}
+html[data-theme="westwood-sky"] .anav b{background:var(--gold);color:var(--ink)}
+html[data-theme="westwood-sky"] .who .link{color:#9CCBFF}
+html[data-theme="westwood-sky"] .av{background:var(--g2);color:#fff}
+html[data-theme="westwood-sky"] .pill.ink{background:var(--navy);color:#fff}
+html[data-theme="westwood-sky"] .roomlist button.on{box-shadow:0 2px 10px rgba(22,50,79,.08)}
+html[data-theme="westwood-sky"] .sopt.sel{box-shadow:inset 0 0 0 2px var(--ub)}
+html[data-theme="westwood-sky"] .sopt.sel .radio{box-shadow:inset 0 0 0 7px var(--ub)}
+html[data-theme="westwood-sky"] .inp:focus{box-shadow:inset 0 0 0 2px var(--ub)}
+html[data-theme="westwood-sky"] .atoast{background:var(--dark)}
+
+/* ======================= laundry identity ======================= */
+/* 1. Porthole: the round status badge on every machine tile becomes the glass window of a front-loader door,
+      with a chrome rim around it (box-shadow only, so it never covers the number, label or badge glyph).
+      Stickers on the machine page get the same rim. */
+html[data-theme="westwood-sky"] .tile .badge{position:relative;background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.5) 0 2px,rgba(255,255,255,0) 6px),rgba(255,255,255,.22);box-shadow:0 0 0 4px rgba(255,255,255,.14),0 0 0 5.5px rgba(255,255,255,.4)}
+html[data-theme="westwood-sky"] .tile.t-unconf .badge{background:rgba(11,31,51,.06);box-shadow:0 0 0 4px rgba(11,31,51,.04),0 0 0 5.5px rgba(11,31,51,.2)}
+html[data-theme="westwood-sky"] .sticker{box-shadow:0 0 0 3px var(--grey),0 0 0 5px rgba(22,50,79,.16)}
+/* 2. Spinning drum: in-use tiles swap the rim for a dashed drum ring that turns slowly; the running-load card and the
+      timer carry a larger drum (styles.css turns all animation off for prefers-reduced-motion). */
+html[data-theme="westwood-sky"] .tile.t-inuse .badge{background:rgba(255,255,255,.14);box-shadow:0 0 0 4px rgba(255,255,255,.06)}
+html[data-theme="westwood-sky"] .tile.t-inuse .badge::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1.5px dashed rgba(255,255,255,.55);pointer-events:none;animation:ws-sky-drum 12s linear infinite}
+html[data-theme="westwood-sky"] .bigtime{position:relative}
+html[data-theme="westwood-sky"] .bigtime::after{content:"";position:absolute;right:-58px;top:2px;width:150px;height:150px;border-radius:50%;pointer-events:none;border:2px dashed rgba(39,116,174,.38);
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.9) 0 7px,rgba(255,255,255,0) 18px),radial-gradient(circle closest-side,rgba(255,255,255,.4) 0 78%,rgba(39,116,174,.08) 80% 100%);
+  box-shadow:inset 0 0 0 10px rgba(255,255,255,.28);animation:ws-sky-drum 30s linear infinite}
+html[data-theme="westwood-sky"] .runcard{isolation:isolate;overflow:hidden}
+html[data-theme="westwood-sky"] .runcard::before{content:"";position:absolute;z-index:-1;width:150px;height:150px;right:-44px;top:-52px;border-radius:50%;border:2px dashed rgba(255,255,255,.32);pointer-events:none;animation:ws-sky-drum 24s linear infinite}
+html[data-theme="westwood-sky"] .runcard::after{content:"";position:absolute;z-index:-1;width:118px;height:118px;right:-28px;top:-36px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.3) 0 6px,rgba(255,255,255,0) 16px),radial-gradient(circle closest-side,rgba(255,255,255,.12) 0 96%,rgba(255,255,255,0) 100%)}
+@keyframes ws-sky-drum{to{transform:rotate(360deg)}}
+/* 4. Your load as a laundry care tag: stitched inner seam and a grommet where the tag would hang. */
+html[data-theme="westwood-sky"] .yourload::after{content:"";position:absolute;inset:5px;border-radius:25px;border:1.5px dashed rgba(11,31,51,.26);pointer-events:none}
+html[data-theme="westwood-sky"] .yourload .tabmark{width:10px;height:10px;margin-left:-5px;top:-1px;border-radius:50%;background:var(--sky-mid);box-shadow:0 0 0 2px var(--gold),0 0 0 3.5px rgba(11,31,51,.3)}
+
+/* ---------- Shared picks (Dec 1): same in-use tiles and Your load as Campus Light ----------
+   In-use machines: grey-striped slate with ink text and a spinning dashed drum (ink 7.9:1 on #A9B3C0).
+   Your load: pale UCLA-blue care tag (#DAEBFE, ink 14.8:1) with a blue Tune button (white 5.0:1). */
+html[data-theme="westwood-sky"] .t-inuse{background:repeating-linear-gradient(135deg,rgba(255,255,255,.2) 0 7px,rgba(255,255,255,0) 7px 14px),#A9B3C0;color:#0B1F33}
+html[data-theme="westwood-sky"] .tile.t-inuse{box-shadow:inset 0 0 0 1px rgba(19,23,32,.10)}
+html[data-theme="westwood-sky"] .t-inuse .tab{background:rgba(19,23,32,.2)}
+html[data-theme="westwood-sky"] .t-inuse .badge{background:rgba(255,255,255,.55);box-shadow:none}
+html[data-theme="westwood-sky"] .tile.t-inuse .st,html[data-theme="westwood-sky"] .tile.t-inuse .kind{opacity:.85}
+html[data-theme="westwood-sky"] .s-inuse{background:#A9B3C0;color:#0B1F33}
+html[data-theme="westwood-sky"] .floormap rect[style*="58, 58, 58"],html[data-theme="westwood-sky"] .floormap rect[style*="3A3A3A" i]{fill:#8A95A5!important}
+html[data-theme="westwood-sky"] .floormap .mn.w{fill:#0B1F33}
+html[data-theme="westwood-sky"] .legend.mapkey i[style*="58, 58, 58"],html[data-theme="westwood-sky"] .legend.mapkey i[style*="3A3A3A" i]{background:#8A95A5!important}
+html[data-theme="westwood-sky"] .tile.t-inuse .badge::after{border-color:rgba(255,255,255,.85)}
+html[data-theme="westwood-sky"] .yourload{background:#DAEBFE;color:#0B1F33;box-shadow:inset 0 0 0 1px rgba(39,116,174,.16);-webkit-mask:none;mask:none}
+html[data-theme="westwood-sky"] .yl-i{background:#fff;color:#2774AE}
+html[data-theme="westwood-sky"] .yl-t span{opacity:1;color:#3A4A5E}
+html[data-theme="westwood-sky"] .yl-b{background:#2774AE;color:#fff}
+html[data-theme="westwood-sky"] .yl-x{background:rgba(0,85,135,.1);color:#0B1F33}
+html[data-theme="westwood-sky"] .yourload::after{inset:5px;border-radius:25px;border:1.5px dashed rgba(0,85,135,.28)}
+html[data-theme="westwood-sky"] .yourload .tabmark{display:block;top:9px;left:auto;right:34px;width:10px;height:10px;margin-left:0;border-radius:50%;background:#BFE0FF;box-shadow:inset 0 1px 2px rgba(0,40,80,.25),0 0 0 1.5px rgba(0,85,135,.22)}
+
+/* Your load: plain card (no stitched seam or punched hole), pale UCLA blue with the small grab bar on top. */
+html[data-theme="westwood-sky"] .yourload::before,html[data-theme="westwood-sky"] .yourload::after{content:none}
+html[data-theme="westwood-sky"] .yourload .tabmark{display:block;top:5px;left:50%;right:auto;width:22px;height:4px;margin-left:-11px;border-radius:2px;background:rgba(0,85,135,.22);box-shadow:none}
+
+/* Machine tiles: Bruin Night's design in the day look too (the user's pick), replacing the door-window badge.
+   Plain status badge; a front-loader door peeks in from the right edge; in-use tiles add a spinning drum. */
+html[data-theme="westwood-sky"] .tile .badge{background:rgba(17,17,17,.09);box-shadow:none}
+html[data-theme="westwood-sky"] .tile.t-unconf .badge{background:rgba(17,17,17,.09);box-shadow:none}
+html[data-theme="westwood-sky"] .tile.t-inuse .badge{background:rgba(255,255,255,.55);box-shadow:none}
+html[data-theme="westwood-sky"] .tile .badge::after{content:none}
+html[data-theme="westwood-sky"] .tile.t-inuse .badge::after{content:none}
+html[data-theme="westwood-sky"] .tile{overflow:hidden;isolation:isolate}
+html[data-theme="westwood-sky"] .tile::before{content:"";position:absolute;z-index:-1;right:-12px;top:46px;width:48px;height:48px;border-radius:50%;border:2.5px solid rgba(255,255,255,.28);
+  background:radial-gradient(circle at 36% 34%,rgba(255,255,255,.22),rgba(255,255,255,.06) 46%,rgba(255,255,255,.02) 70%);box-shadow:inset 0 0 0 5px rgba(255,255,255,.08);pointer-events:none}
+html[data-theme="westwood-sky"] .tile.t-unconf::before,
+html[data-theme="westwood-sky"] .tile.t-unknown::before{border-color:rgba(10,30,51,.12);box-shadow:inset 0 0 0 5px rgba(10,30,51,.04);background:radial-gradient(circle at 36% 34%,rgba(255,255,255,.5),transparent 60%)}
+html[data-theme="westwood-sky"] .tile.t-inuse::before{border-color:rgba(255,255,255,.4);box-shadow:inset 0 0 0 5px rgba(255,255,255,.1);background:radial-gradient(circle at 36% 34%,rgba(255,255,255,.3),rgba(255,255,255,.06) 50%,transparent 72%)}
+html[data-theme="westwood-sky"] .tile.t-inuse::after{content:"";position:absolute;z-index:-1;right:-3px;top:55px;width:30px;height:30px;border-radius:50%;border:1.5px dashed rgba(255,255,255,.85);animation:ws-tile-drum 9s linear infinite;pointer-events:none}
+@keyframes ws-tile-drum{to{transform:rotate(360deg)}}

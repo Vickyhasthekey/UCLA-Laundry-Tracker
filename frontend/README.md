@@ -28,30 +28,28 @@ With no API URL set, it runs on sample data (Hedrick Summit follows the wirefram
 
 ## API
 
-`src/lib/api.ts` is the only file that knows routes and field names. It follows the handoff doc's endpoint table and data model:
+`src/lib/api.ts` is the only file that knows routes and field names. It follows Member B's contract in `docs/api.md` (Grace's `grace/backend-reporting` branch):
 
 | Call | Used for |
 |---|---|
-| `GET /rooms`, `GET /rooms/{roomId}` | Room list, machine grid and map. In use comes from `inUseUntil`. The open room refreshes every 30 s |
-| `GET /machines/{machineId}` | Machine page: status, staff note, location, settings stats, history, recent reports |
-| `POST /machines/{id}/reports` | Report form: `reason`, `setting`, `extraMin`, `details` (max 140 characters) |
-| `POST /machines/{id}/confirmations` | "Same here", and "Still broken / Works now" on unconfirmed machines |
-| `POST /machines/{id}/outcomes` | "How dry?" / "How did it go?" after a timer |
-| `POST /loads`, `PATCH /loads/{id}` | Start a timer, +9 min, cancel |
-| `POST /recommendations` | "Best for your load" picks |
-| `POST /clothes-tips` | Clothes tips |
-| `PUT /devices/{deviceId}` | Home room and notification settings |
+| `GET /rooms`, `GET /rooms/{roomId}/machines` | Room list and machine grid. The open room refreshes every 30 s |
+| `GET /machines/{code}` | Machine page: status, reason, recent reports. "What worked" and the history chart count the "worked fine" reports per setting |
+| `POST /machines/{code}/reports` | Report form (`problem` + `symptom`), "How dry?" after a timer (`worked_fine` + `setting`, or a problem), "Same here" and "Still broken" (the same symptom again) |
 
 Every request sends `X-Device-Id`, a random UUID kept in localStorage. Errors (429 rate limits, 400s, no network) show as a toast and keep the form open. `src/lib/live.ts` turns the responses into the app's own `Machine` and `Room` types, so the screens don't change when the API does.
 
-Room and machine IDs match the handoff doc and the other frontend version (`hedrick-summit`, `hs-33`), so QR links work in both.
+Machine IDs are the API's codes (`rw15`), so QR links are `/m/rw15`.
 
-### Small differences from the handoff doc
+How the app reads the API:
 
-- **Washer results:** "It worked" sends `clean`; "Had a problem" opens the report form instead of sending `dirty` or `soaking`.
-- **Washer rinse:** the timer and report send `extraMin` only, so "+1 rinse" isn't sent for washers yet.
-- **Timers and My loads stats:** the timer list and "This week" numbers come from this browser. `GET /loads` isn't read yet.
-- **Staff site:** there are no staff routes in the doc, so everything under `#admin` (status changes, Send to WASH, Mark fixed, add machine) is local demo data. Sign-in is a stand-in button.
+- **Status:** `works` and `unknown` show as free, `caution` as caution, `broken` as out of order. The API has no "in use", so only this browser's own timers show machines as busy.
+- **Report form:** machines from the API offer the API's symptom list for that machine type. A problem report can't carry a setting or free text, so those fields are hidden for them.
+- **Settings:** dryer `high/medium/low/no heat` ↔ `high_heat`, `medium_heat`, `low_heat`, `no_heat`; washer `hot/warm/cold/delicate` are the same names. Extra time isn't sent. Washers have no extra options (no extra rinse).
+- **"Works now"** has to name a setting, so it sends the setting that has worked most on that machine (or medium heat / warm).
+
+Not in the API yet, so these stay on this device for every machine: timers and My loads, "Best for your load" picks, clothes tips, home room and notification settings, and the whole staff site under `#admin` (sign-in is a stand-in button). `DELETE /reports/{id}` is in `api.ts` for an undo button the app doesn't have yet.
+
+To try it against Grace's backend locally: run it from her branch (`cd backend && npm install && npm run dev`, port 3001), set `VITE_API_BASE_URL=http://localhost:3001` in `.env.local`, and restart `npm run dev`.
 
 ## Deploy
 

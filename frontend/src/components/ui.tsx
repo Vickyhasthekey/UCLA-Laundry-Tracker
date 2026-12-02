@@ -1,7 +1,7 @@
 // Small building blocks shared by every screen.
 import type { ReactNode } from 'react';
 import { ICONS } from '../data/icons';
-import { now } from '../store';
+import { S, now } from '../store';
 import { clock, mName, tileCls, tileLabel } from '../lib/machines';
 import type { Machine } from '../types';
 
@@ -27,10 +27,10 @@ export function Toggle({ on, dark, onClick, label }: { on: boolean; dark?: boole
   return <button type="button" role="switch" aria-checked={on ? 'true' : 'false'} aria-label={label} className={`tog${dark ? ' dark' : ''}${on ? ' on' : ''}`} onClick={onClick}><span /></button>;
 }
 
-const STK: Record<Machine['status'], [string, string]> = { free: ['free', 'check'], inuse: ['inuse', 'timer'], caution: ['caution', 'alert'], review: ['caution', 'alert'], out: ['out', 'flag'], unconfirmed: ['unconf', 'help'] };
+const STK: Record<Machine['status'], [string, string]> = { free: ['free', 'check'], inuse: ['inuse', 'timer'], caution: ['caution', 'alert'], review: ['caution', 'alert'], out: ['out', 'flag'], unconfirmed: ['unconf', 'help'], unknown: ['unknown', 'help'] };
 export function Sticker({ m }: { m: Machine }) { const [c, i] = STK[m.status]; return <span className={'sticker s-' + c}>{I(i, 22)}</span>; }
 
-const TILE_ICON = { free: 'check', inuse: 'timer', caution: 'alert', out: 'flag', unconf: 'help' } as const;
+const TILE_ICON = { free: 'check', inuse: 'timer', caution: 'alert', out: 'flag', unconf: 'help', unknown: 'help' } as const;
 export function Tile({ m, onClick }: { m: Machine; onClick: () => void }) {
   const c = tileCls(m);
   return (
@@ -40,6 +40,12 @@ export function Tile({ m, onClick }: { m: Machine; onClick: () => void }) {
       <span className="num">{m.num}</span><span className="st">{tileLabel(m)}</span>
     </button>
   );
+}
+
+/** Marks a feature the team API doesn't cover yet. Shown only when the app runs on the API. */
+export function DemoNote({ children, dark }: { children: ReactNode; dark?: boolean }) {
+  if (S.source !== 'live') return null;
+  return <p className={'demo-note' + (dark ? ' dark' : '')}><b>Demo</b><span>{children}</span></p>;
 }
 
 export function StatusBar({ dark }: { dark?: boolean }) {

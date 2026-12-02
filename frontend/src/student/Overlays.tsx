@@ -1,12 +1,13 @@
 // Sheets, pop-ups, the lock-screen alert, the tab dock and toasts.
 import { Fragment, useState } from 'react';
-import { S, UI, emit, now, go, sheet, closeSheet, setTab } from '../store';
+import { S, UI, emit, now, go, sheet, closeSheet, setTab, toast } from '../store';
 import { Btn, Chip, I, Sheet, StatusBar, Toggle } from '../components/ui';
 import { ago, allRooms, byId, clock, mName, room } from '../lib/machines';
 import * as A from '../lib/actions';
+import { openWash, washText, washToast } from '../lib/wash';
 import { RoomRow } from './Screen';
 import { RateTray } from './RateTray';
-import type { InfoTopic, LoadPrefs } from '../types';
+import type { InfoTopic, LoadPrefs, Machine } from '../types';
 
 const GROUPS: [string, keyof Omit<LoadPrefs, 'avoid'>, string[]][] = [
   ['Need', 'need', ['Wash', 'Dry', 'Wash + dry']], ['Thickness', 'thick', ['Thin', 'Mixed', 'Thick']], ['Fabric', 'fabric', ['Cotton', 'Synthetic', 'Mixed', 'Delicate']],
@@ -32,6 +33,21 @@ const INFO: Record<InfoTopic, [string, string]> = {
   refund: ['Get your money back from WASH', 'WASH runs the machines and handles refunds. In the live app this opens WASH’s refund form in your browser with the room and machine filled in.'],
   wash: ['Report a broken machine to WASH', 'This goes straight to WASH, the company that repairs the machines. In the live app it opens WASH’s service request page. To warn other students too, use Report on the machine’s page.'],
 };
+
+/** Report to WASH: copy what the app knows about the machine, then open WASH's form. */
+function WashSheet({ m }: { m?: Machine }) {
+  const text = m ? washText(m) : null;
+  const open = async () => { const r = await openWash(text); if (r.opened) closeSheet(); toast(washToast(r, !!text)); };
+  return (
+    <Sheet label="Report to WASH" onClose={closeSheet}>
+      <h2 className="sh-title">Report to WASH</h2>
+      <p className="body">WASH repairs the machines. Their form asks for the 6-digit machine ID on the machine’s sticker, and your name, phone and email.{text ? ' The app copies these details for you to paste in:' : ' Open a machine’s page first to have its details copied for you.'}</p>
+      {text ? <pre className="washbox">{text}</pre> : null}
+      <Btn full icon="arrow-up-right" onClick={open}>{text ? 'Copy and open WASH’s form' : 'Open WASH’s form'}</Btn>
+      <p className="sm muted mt12">To warn other students too, use Report on the machine’s page.</p>
+    </Sheet>
+  );
+}
 
 export function SheetHost() {
   const s = UI.sheet; if (!s) return null;
@@ -59,6 +75,7 @@ export function SheetHost() {
       </Sheet>
     );
   }
+  if (s.type === 'info' && s.topic === 'wash') return <WashSheet m={s.id ? byId(s.id) : undefined} />;
   if (s.type === 'info') { const [t, b] = INFO[s.topic || 'wash']; return <Sheet label={t} onClose={closeSheet}><h2 className="sh-title">{t}</h2><p className="body">{b}</p><Btn full onClick={closeSheet}>Got it</Btn></Sheet>; }
   if (s.type === 'getApp') return (
     <Sheet label="Get the app" onClose={closeSheet}>
@@ -120,7 +137,11 @@ export function Dock() {
   );
 }
 
-export function Toast() { return UI.toast ? <div className="toast" role="status">{UI.toast.msg}</div> : null; }
+export function Toast() {
+  const t = UI.toast; if (!t) return null;
+  const a = t.action;
+  return <div className={'toast' + (a ? ' act' : '')} role="status">{t.msg}{a ? <button type="button" onClick={() => { UI.toast = null; a.run(); }}>{a.label}</button> : null}</div>;
+}
 
 export function Banner() {
   const b = UI.banner; if (!b) return null;

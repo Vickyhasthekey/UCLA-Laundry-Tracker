@@ -1,7 +1,7 @@
 // Clothes tips: pick what's in the load, then see the best setting for this machine.
 import { useEffect, useState } from 'react';
 import { S, go, back } from '../store';
-import { Btn, Chip, I, IconBtn, Toggle } from '../components/ui';
+import { Btn, Chip, DemoNote, I, IconBtn, Toggle } from '../components/ui';
 import { HandNote } from '../components/MachineInfo';
 import { byId, canStart, handParts, mName, rowFor, settingText, shortSetting } from '../lib/machines';
 import { tips, type Tips } from '../lib/tips';
@@ -20,6 +20,7 @@ export function Helper({ id }: { id: string }) {
     <Screen pb={130} overlay={<div className="bottom-fixed grey"><Btn full icon="sparkles" disabled={!sel.length && !txt.trim()} onClick={goTips}>Get tips</Btn></div>}>
       <div className="topbar"><div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{mName(m)}</span></div></div>
       <h1 className="title48">What’s in<br />this load?</h1>
+      <DemoNote>Tips are worked out on this device. The server has no clothes tips yet.</DemoNote>
       <div className="inputbox"><textarea rows={2} maxLength={140} placeholder="e.g. new black jeans, wool sweater" aria-label="Describe your load" value={txt} onChange={e => setTxt(e.target.value)} /></div>
       <p className="sm muted px24 mt24">Or tap what you have</p>
       <div className="chips px">{CLOTHES.map(c => <Chip key={c} sel={sel.includes(c)} onClick={() => tog(c)}>{c}</Chip>)}</div>

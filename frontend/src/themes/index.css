@@ -1,0 +1,3 @@
+/* The two design options. Each file only applies under html[data-theme="…"]. */
+@import './westwood-sky.css';
+@import './bruin-night.css';

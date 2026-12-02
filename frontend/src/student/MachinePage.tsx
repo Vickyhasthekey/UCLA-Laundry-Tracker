@@ -1,7 +1,7 @@
 // Machine page: status, best setting with the heat dial, map, history and recent reports.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { S, UI, emit, go, back, replaceTop, sheet, setTab } from '../store';
-import { Btn, Chip, I, IconBtn, Sticker } from '../components/ui';
+import { Btn, Chip, DemoNote, I, IconBtn, Sticker } from '../components/ui';
 import { FloorMap } from '../components/FloorMap';
 import { HandNote, History, WhatWorked } from '../components/MachineInfo';
 import { EXTRAS, HEATS } from '../data/sample';
@@ -40,7 +40,7 @@ function Dial({ kind, set, onSet, onStart }: { kind: Kind; set: Setting; onSet: 
         <button type="button" className="dial-start" onClick={onStart}><b>Start</b><span>{shortSetting(kind, set)}</span></button>
         {opts.map(([k, l], i) => <button type="button" key={k} className={'dial-opt p' + i + (set.heat === k ? ' sel' : '')} aria-pressed={set.heat === k ? 'true' : 'false'} onClick={() => onSet({ ...set, heat: k })}>{l}</button>)}
       </div>
-      <div className="extras" role="group" aria-label={kind === 'dryer' ? 'Extra time' : 'Rinse'}>{EXTRAS[kind].map(([v, l]) => <Chip key={v} sel={set.extra === v} onClick={() => onSet({ ...set, extra: v })}>{l}</Chip>)}</div>
+      {kind === 'dryer' ? <div className="extras" role="group" aria-label="Extra time">{EXTRAS[kind].map(([v, l]) => <Chip key={v} sel={set.extra === v} onClick={() => onSet({ ...set, extra: v })}>{l}</Chip>)}</div> : null}
       <p className="hint-c">Turn the dial or tap a setting, then tap Start</p>
     </div>
   );
@@ -78,9 +78,9 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   const acts: ReactNode[] = [];
   if (m.status === 'inuse' && m.mine) acts.push(<Btn key="timer" icon="timer" onClick={() => { if (web) { go('timer', { loadId: m.mine || undefined }); return; } UI.app.tab = 'loads'; UI.app.stack = [{ screen: 'timer', loadId: m.mine || undefined, k: Date.now() }]; emit(); }}>Open your timer</Btn>);
   else if (m.status === 'inuse') {
-    acts.push(<Btn key="notify" kind={watching ? 'black' : 'grey'} icon="bell" onClick={notify}>{watching ? 'We’ll ping you' : 'Notify me'}</Btn>);
+    acts.push(<Btn key="notify" kind={watching ? 'black' : 'grey'} icon="bell" onClick={notify}>{watching ? 'We’ll ping you' : 'Notify me'}{m.live ? ' · demo' : ''}</Btn>);
     acts.push(<Btn key="find" icon="search" onClick={() => findFree(m)}>Find a free {m.kind}</Btn>);
-  } else if (m.status === 'out') acts.push(<Btn key="notify" icon="bell" onClick={notify}>{watching ? 'We’ll ping you when fixed' : 'Notify me when fixed'}</Btn>);
+  } else if (m.status === 'out') acts.push(<Btn key="notify" icon="bell" onClick={notify}>{watching ? 'We’ll ping you when fixed' : 'Notify me when fixed'}{m.live ? ' · demo' : ''}</Btn>);
   if (startable) acts.push(<Btn key="tips" kind="grey" icon="sparkles" onClick={() => go('helper', { id })}>Clothes tips (AI)</Btn>);
   acts.push(<Btn key="report" kind="grey" icon="flag" onClick={() => go('report', { id })}>Report</Btn>);
   const bestSec = (
@@ -89,6 +89,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       <p className="sm muted px8">Most loads</p>
       <HandNote main={main} circ={circ} note={best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />
       {startable ? <Dial kind={m.kind} set={set} onSet={setSet} onStart={() => { if (S.preset) delete S.preset[id]; A.startLoad(m, set); }} /> : null}
+      {startable ? <DemoNote>The timer runs on this device only. The server doesn’t track loads yet.</DemoNote> : null}
       <WhatWorked m={m} />
     </section>
   );
@@ -108,6 +109,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={m} /></div>
       <div className="loc">{I('pin', 16)}<span>{m.loc}</span></div>
       <p className="status"><b>{lead}</b> {rest}</p>
+      {m.live ? null : <DemoNote>Sample machine for the map demo. Reports and timers here stay on this device.</DemoNote>}
       {m.status === 'caution' ? <button type="button" className="caret" disabled={!!m.sameMine} onClick={() => A.sameHere(m)}><i />{m.sameMine ? 'Added your report. Thanks.' : 'Same here? Tap to add your report'}</button> : null}
       {m.status === 'unconfirmed' ? <div className="ask"><h3>Is it still broken?</h3><div className="row2"><Btn kind="grey" full onClick={() => A.confirmUnconf(m, true)}>Still broken</Btn><Btn full onClick={() => A.confirmUnconf(m, false)}>Works now</Btn></div></div> : null}
       <div className="actions">{acts}</div>
@@ -122,7 +124,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       </section>
       <section className="sec stack8">
         <button type="button" className="linkrow" onClick={() => sheet('info', { topic: 'refund' })}><span>Get your money back from WASH</span>{I('arrow-up-right', 18)}</button>
-        <button type="button" className="linkrow" onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button>
+        <button type="button" className="linkrow" onClick={() => sheet('info', { topic: 'wash', id: m.id })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button>
       </section>
     </Screen>
   );

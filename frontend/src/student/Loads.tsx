@@ -1,6 +1,6 @@
 // Timer screen and the My loads tab. Timers live in this browser only.
 import { S, UI, now, go, back, sheet } from '../store';
-import { Btn, I, IconBtn, Toggle } from '../components/ui';
+import { Btn, DemoNote, I, IconBtn, Toggle } from '../components/ui';
 import { byId, clock, heatShort, mName, mmss, room, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
 import { Screen } from './Screen';
@@ -23,7 +23,9 @@ export function Timer({ loadId }: { loadId: string }) {
       <div className="stats3">
         <div className="stat"><span>Ends</span><b>{clock(L.endsAt)}</b></div>
         <div className="stat"><span>{L.kind === 'dryer' ? 'Heat' : 'Wash'}</span><b>{heatShort(L.setting.heat)}</b></div>
-        <div className="stat yellow"><span>{L.kind === 'dryer' ? 'Extra' : 'Rinse'}</span><b>{L.kind === 'dryer' ? (L.setting.extra ? '+' + L.setting.extra : '0') : (L.setting.extra ? '+1' : '0')}<small>{L.kind === 'dryer' ? 'min' : ''}</small></b></div>
+        {L.kind === 'dryer'
+          ? <div className="stat yellow"><span>Extra</span><b>{L.setting.extra ? '+' + L.setting.extra : '0'}<small>min</small></b></div>
+          : <div className="stat yellow"><span>Cycle</span><b>{Math.round((L.endsAt - L.startedAt) / 60e3)}<small>min</small></b></div>}
       </div>
       <div className="trow"><span className="ti">{I('bell', 18)}</span><span>Ping me when it’s done</span><Toggle dark on={L.ping} label="Ping me when it’s done" onClick={() => A.togglePing(L)} /></div>
       <div className="row2">
@@ -69,6 +71,7 @@ export function MyLoads() {
   return (
     <Screen dark pb={140}>
       <h1 className="title56 light">My loads</h1>
+      <DemoNote dark>Timers and these numbers are saved on this device only.</DemoNote>
       <div className="px"><Btn kind="grey" icon="plus" full onClick={() => sheet('load')}>Start a load</Btn></div>
       {done.length ? (
         <>

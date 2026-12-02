@@ -1,7 +1,8 @@
 import { S, sheet, resetAll } from '../store';
 import * as A from '../lib/actions';
-import { Btn, Chip, I, Toggle } from '../components/ui';
+import { Btn, Chip, DemoNote, I, Toggle } from '../components/ui';
 import { room, roomSub } from '../lib/machines';
+import { appearance, setAppearance, type Appearance } from '../lib/appearance';
 import { Screen } from './Screen';
 
 export function Account() {
@@ -13,7 +14,13 @@ export function Account() {
       <div className="px">{home
         ? <div className="homecard"><span className="rr-i">{I('washer', 22)}</span><span className="rr-t"><b>{home.name}</b><span className="rr-s">{roomSub(home)}</span></span><Chip sel onClick={() => sheet('rooms', { forHome: true })}>Change</Chip></div>
         : <Btn kind="grey" full onClick={() => sheet('rooms', { forHome: true })}>Choose a home room</Btn>}</div>
+      <p className="lbl">Appearance</p>
+      <div className="chips px" role="group" aria-label="Appearance">
+        {([['auto', 'Auto'], ['day', 'Day'], ['night', 'Night']] as [Appearance, string][]).map(([k, l]) => <Chip key={k} dark sel={appearance() === k} onClick={() => setAppearance(k)}>{l}</Chip>)}
+      </div>
+      <p className="sub px24">Auto follows your phone’s light or dark mode.</p>
       <p className="lbl">Notifications</p>
+      <DemoNote dark>Your home room and alerts are saved on this device only.</DemoNote>
       <div className="px"><div className="dcard">
         <div className="drow2"><span>Cycle done</span><Toggle dark on={S.prefs.cycleDone} label="Cycle done" onClick={() => A.togglePref('cycleDone')} /></div>
         <div className="drow2"><span>Reported machine fixed</span><Toggle dark on={S.prefs.fixed} label="Reported machine fixed" onClick={() => A.togglePref('fixed')} /></div>

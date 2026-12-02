@@ -15,6 +15,7 @@ import * as A from './lib/actions';
 import { AppPhone, WebPhone } from './student/Phones';
 import { Admin } from './admin/Admin';
 import type { Surface } from './types';
+import { appearance, initAppearance, setAppearance, type Appearance } from './lib/appearance';
 
 /** Live clock: finish loads, free up other students' machines, deliver alerts. */
 function tick() {
@@ -57,6 +58,8 @@ function route() {
 }
 
 const SOLO = new URLSearchParams(location.search).has('solo');
+
+initAppearance();
 
 function fit() {
   const s = SOLO || innerWidth <= 600 ? 1 : Math.max(0.62, Math.min(1, (innerHeight - 120) / 852));
@@ -111,6 +114,9 @@ export default function App() {
           <a key={k} href={'#' + k} aria-label={l} className={sf === k ? 'on' : ''} aria-current={sf === k ? 'page' : undefined}>{I(ic, 16)}<span>{l}</span></a>))}
         </nav>
         <div className="pb-demo">
+          <select className="theme-pick" aria-label="Day or night look" value={appearance()} onChange={e => setAppearance(e.target.value as Appearance)}>
+            <option value="auto">Auto (phone setting)</option><option value="day">Day · Westwood Sky</option><option value="night">Night · Bruin Night</option>
+          </select>
           <span className="clock" title="Prototype clock">{I('timer', 15)}{clock(now())}</span>
           <button type="button" onClick={() => { S.clock += 5 * 60e3; emit(); }} title="Move the clock forward 5 minutes">+5 min</button>
           <button type="button" className="fin" onClick={A.finishAll} title="End every running timer now" aria-label={'Finish my loads' + (running ? ` (${running})` : '')}>{I('forward', 15)}<span className="lbl-long">Finish my loads{running ? ` (${running})` : ''}</span></button>

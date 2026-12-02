@@ -3,8 +3,9 @@
 export type Kind = 'washer' | 'dryer';
 
 // The handoff doc's statuses (working, caution, unconfirmed, under_review, out_of_order),
-// plus inuse for a working machine with a load running (the API's inUseUntil).
-export type Status = 'free' | 'inuse' | 'caution' | 'review' | 'out' | 'unconfirmed';
+// plus inuse for a working machine with a load running (the API's inUseUntil), and unknown:
+// the API's status when there are no recent reports either way.
+export type Status = 'free' | 'inuse' | 'caution' | 'review' | 'out' | 'unconfirmed' | 'unknown';
 
 export type Heat = 'high' | 'medium' | 'low' | 'none' | 'hot' | 'warm' | 'cold' | 'delicate';
 
@@ -38,6 +39,8 @@ export interface Machine {
   num: number;
   /** Short code for QR stickers, opened by /m/:code. */
   code: string;
+  /** WASH's 6-digit machine ID from the sticker on the machine, for WASH's service form. Staff enter it. */
+  washId?: string | null;
   label?: string;
   /** True when the machine came from the API rather than the sample data. */
   live?: boolean;
@@ -66,7 +69,7 @@ export interface Machine {
   detailed?: boolean;
 }
 
-export interface Room { id: string; name: string; slug: string; hasMap?: boolean; live?: boolean }
+export interface Room { id: string; name: string; slug: string; hasMap?: boolean; live?: boolean; /** Sample room shown next to the API's rooms (the floor-map demo). */ demo?: boolean }
 
 export interface LoadPrefs { need: string; thick: string; fabric: string; full: string; colors: string; avoid: boolean }
 
@@ -145,7 +148,10 @@ export interface StackItem {
 export type SheetType = 'rooms' | 'load' | 'rate' | 'cancel' | 'info' | 'getApp';
 export type InfoTopic = 'refund' | 'wash';
 
-export interface SheetState { type: SheetType; forHome?: boolean; loadId?: string; topic?: InfoTopic }
+/** A button on a toast, e.g. Undo after sending a report. */
+export interface ToastAction { label: string; run: () => void }
+
+export interface SheetState { type: SheetType; forHome?: boolean; loadId?: string; topic?: InfoTopic; id?: string }
 
 export type AdminPage = 'inbox' | 'report' | 'rooms';
 
@@ -155,7 +161,7 @@ export interface UIState {
   web: { stack: StackItem[]; room: string };
   sheet: SheetState | null;
   pop: { id: string } | null;
-  toast: { msg: string; id: number } | null;
+  toast: { msg: string; id: number; action?: ToastAction } | null;
   lock: { loadId: string } | null;
   banner: (Notice & { id: number }) | null;
   admin: { page: AdminPage; tab: string; room: string; pageNo: number; reportId?: string };

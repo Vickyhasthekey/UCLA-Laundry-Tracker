@@ -5,11 +5,12 @@ import { S, UI, emit, toast } from '../store';
 import { Btn, Chip, I } from '../components/ui';
 import { ago, allRooms, byId, counts, kindName, mName, room, roomSub, sentence, tileCls } from '../lib/machines';
 import * as A from '../lib/actions';
+import { openWash, washText, washToast } from '../lib/wash';
 import type { AdminPage, AdminStatus, Kind, Machine, Status } from '../types';
 
 const RSTAT: AdminStatus[] = ['New', 'Needs a check', 'Sent to WASH', 'Fixed'];
 const RP: Record<AdminStatus, string> = { 'New': 'ink', 'Needs a check': 'dash', 'Sent to WASH': 'blue', 'Fixed': 'green' };
-const MP: Record<Status, [string, string]> = { free: ['green', 'Working'], inuse: ['green', 'Working · in use'], caution: ['yellow', 'Caution'], review: ['yellow', 'Under review'], out: ['coral', 'Out of order'], unconfirmed: ['dash', 'Unconfirmed'] };
+const MP: Record<Status, [string, string]> = { free: ['green', 'Working'], inuse: ['green', 'Working · in use'], caution: ['yellow', 'Caution'], review: ['yellow', 'Under review'], out: ['coral', 'Out of order'], unconfirmed: ['dash', 'Unconfirmed'], unknown: ['dash', 'Unknown'] };
 const SOPTS: [Status, string][] = [['free', 'Working'], ['caution', 'Caution'], ['review', 'Under review'], ['out', 'Out of order']];
 const SPILL: Partial<Record<Status, string>> = { free: 'green', caution: 'yellow', review: 'yellow', out: 'coral' };
 
@@ -18,7 +19,7 @@ const MPill = ({ m }: { m: Machine }) => { const [c, l] = MP[m.status]; return <
 const Thumb = ({ m, big }: { m: Machine; big?: boolean }) => <span className={'mthumb t-' + tileCls(m) + (big ? ' big' : '')}>{m.num}</span>;
 const nav = (page: AdminPage, extra: Partial<typeof UI.admin> = {}) => { Object.assign(UI.admin, { page }, extra); UI.modal = null; emit(); };
 /** Staff edit one of four statuses; in use counts as working, unconfirmed as under review. */
-const editable = (m: Machine): Status => ['free', 'inuse'].includes(m.status) ? 'free' : m.status === 'unconfirmed' ? 'review' : m.status;
+const editable = (m: Machine): Status => ['free', 'inuse', 'unknown'].includes(m.status) ? 'free' : m.status === 'unconfirmed' ? 'review' : m.status;
 
 function StatusRadios({ st, setSt }: { st: Status; setSt: (s: Status) => void }) {
   return (
@@ -39,12 +40,16 @@ function SignIn() {
   );
 }
 
+/** Reports about machines that are loaded now. Sample reports point at sample machines,
+ *  which aren't there when the app runs on the API. */
+const shown = () => S.adminReports.filter(r => byId(r.machineId));
+
 function Inbox() {
-  const tab = UI.admin.tab, all = S.adminReports;
+  const tab = UI.admin.tab, all = shown();
   const list = (tab === 'All' ? all : all.filter(r => r.status === tab)).slice().sort((a, b) => b.at - a.at);
   return (
     <>
-      <header className="ahead"><h1>Reports</h1><p className="muted">What students reported from every room, newest first. Open one to set what students see.</p></header>
+      <header className="ahead"><h1>Reports</h1></header>
       <div className="chips">{['All', ...RSTAT].map(t => <Chip key={t} sel={tab === t} count={t === 'All' ? all.length : all.filter(r => r.status === t).length} onClick={() => { UI.admin.tab = t; emit(); }}>{t}</Chip>)}</div>
       <div className="card table">{list.length ? (
         <table className="atable stack">
@@ -86,8 +91,8 @@ function ReportDetail({ id }: { id: string }) {
           </div>
           <div className="card"><p className="sm muted m0">What students see</p><div className={'preview t-' + tileCls({ status: st })}><b>{pl}</b><span>{pr}</span></div></div>
           <div className="card"><p className="sm muted m0">Repairs (WASH)</p>
-            <div className="row-sb mt8"><span className="col"><b>{sent ? 'Marked as sent to WASH' : 'Not sent yet'}</b><em className="sm muted">WASH fixes the machine. Students see “Out of order” until you mark it fixed.</em></span>
-              <Btn kind="grey" icon="arrow-up-right" disabled={sent} onClick={() => { A.sendToWash(r); setSt('out'); toast('Marked as sent to WASH. Nothing is emailed from this prototype.'); }}>{sent ? 'Sent to WASH' : 'Send to WASH'}</Btn>
+            <div className="row-sb mt8"><span className="col"><b>{sent ? 'Marked as sent to WASH' : 'Not sent yet'}</b><em className="sm muted">Opens WASH’s service form with the details copied to paste in{m.washId ? '' : '. Add the machine’s WASH ID (Rooms and machines → Edit) so it’s included'}. Students see “Out of order” until you mark it fixed.</em></span>
+              <Btn kind="grey" icon="arrow-up-right" disabled={sent} onClick={async () => { const text = washText(m, r.problem), res = await openWash(text); A.sendToWash(r); setSt('out'); toast(washToast(res, true)); }}>{sent ? 'Sent to WASH' : 'Send to WASH'}</Btn>
             </div>
           </div>
         </div>
@@ -112,7 +117,7 @@ function RoomsAdmin() {
   const list = all.filter(m => mName(m).toLowerCase().includes(q.trim().toLowerCase()) || String(m.num) === q.trim());
   const per = 10, pages = Math.max(1, Math.ceil(list.length / per)), pg = Math.min(UI.admin.pageNo, pages - 1), slice = list.slice(pg * per, pg * per + per);
   const n = (s: Status) => all.filter(m => m.status === s).length;
-  const sum = ([['out', 'out of order', 'coral'], ['review', 'under review', 'yellow'], ['caution', 'caution', 'yellow'], ['unconfirmed', 'unconfirmed', 'dash']] as [Status, string, string][]).filter(([s]) => n(s));
+  const sum = ([['out', 'out of order', 'coral'], ['review', 'under review', 'yellow'], ['caution', 'caution', 'yellow'], ['unconfirmed', 'unconfirmed', 'dash'], ['unknown', 'unknown', 'dash']] as [Status, string, string][]).filter(([s]) => n(s));
   return (
     <>
       <header className="ahead row-sb"><h1>Rooms and machines</h1>
@@ -149,12 +154,15 @@ function RoomsAdmin() {
 function EditModal({ m }: { m: Machine }) {
   const [st, setSt] = useState<Status>(editable(m));
   const [note, setNote] = useState(m.note || '');
+  const [wid, setWid] = useState(m.washId || ''), widOk = /^\d{6}$/.test(wid.trim()) || !wid.trim();
   return (
     <>
       <h2 className="m0">{mName(m)} · {room(m.room).name}</h2><p className="sm muted m0">{m.loc}{m.stack ? ' · ' + m.stack : ''}</p>
       <StatusRadios st={st} setSt={setSt} />
       <label className="lbl-a" htmlFor="enote">Note students will see</label><input id="enote" className="inp" value={note} maxLength={60} placeholder="e.g. Technician coming Thursday" onChange={e => setNote(e.target.value)} />
-      <div className="row2"><Btn kind="grey" full onClick={() => { UI.modal = null; emit(); }}>Cancel</Btn><Btn full onClick={() => { A.setMachineStatus(m, st, note.trim()); UI.modal = null; toast(st === 'free' ? `${mName(m)} marked working` : 'Status saved. Students see it now.'); }}>Save</Btn></div>
+      <label className="lbl-a" htmlFor="ewash">WASH machine ID</label><input id="ewash" className="inp" inputMode="numeric" maxLength={6} value={wid} placeholder="6 digits, on the machine’s sticker" onChange={e => setWid(e.target.value.replace(/\D/g, ''))} />
+      {widOk ? null : <p className="err" role="alert">WASH machine IDs are 6 digits.</p>}
+      <div className="row2"><Btn kind="grey" full onClick={() => { UI.modal = null; emit(); }}>Cancel</Btn><Btn full disabled={!widOk} onClick={() => { A.setWashId(m, wid.trim()); A.setMachineStatus(m, st, note.trim()); UI.modal = null; toast(st === 'free' ? `${mName(m)} marked working` : 'Status saved. Students see it now.'); }}>Save</Btn></div>
     </>
   );
 }
@@ -198,7 +206,7 @@ function Modal() {
 
 export function Admin() {
   if (!S.admin.signedIn) return <><SignIn />{UI.toast ? <div className="atoast" role="status">{UI.toast.msg}</div> : null}</>;
-  const pg = UI.admin.page, open = S.adminReports.filter(r => r.status === 'New' || r.status === 'Needs a check').length;
+  const pg = UI.admin.page, open = shown().filter(r => r.status === 'New' || r.status === 'Needs a check').length;
   return (
     <div className="admin">
       <aside className="aside">
@@ -209,7 +217,7 @@ export function Admin() {
         </nav>
         <div className="who"><span className="av">HS</span><span><b>Signed in as Housing staff</b><button type="button" className="link" onClick={() => { S.admin.signedIn = false; emit(); }}>Sign out</button></span></div>
       </aside>
-      <main className="amain">{pg === 'report' ? <ReportDetail key={UI.admin.reportId} id={UI.admin.reportId || ''} /> : pg === 'rooms' ? <RoomsAdmin /> : <Inbox />}</main>
+      <main className="amain">{S.source === 'live' ? <p className="demo-banner"><b>Demo</b> Staff tools aren’t connected to the server yet. Changes here stay in this browser.</p> : null}{pg === 'report' ? <ReportDetail key={UI.admin.reportId} id={UI.admin.reportId || ''} /> : pg === 'rooms' ? <RoomsAdmin /> : <Inbox />}</main>
       <Modal />
       {UI.toast ? <div className="atoast" role="status">{UI.toast.msg}</div> : null}
     </div>

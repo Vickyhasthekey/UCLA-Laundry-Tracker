@@ -1,6 +1,6 @@
-// Client for the team API (API Gateway + Lambda), following the v2 handoff doc's
-// "API endpoints" and "Data model". This file is the only place that knows routes and
-// field names; lib/live.ts turns the responses into the app's own Machine and Room types.
+// Client for the team API (API Gateway + Lambda), following Member B's contract in
+// docs/api.md. This file is the only place that knows routes and field names;
+// lib/live.ts turns the responses into the app's own Machine and Room types.
 //
 // Set VITE_API_BASE_URL (e.g. in .env.local) to the API URL. Without it the app runs on
 // sample data. Every request sends X-Device-Id, a random UUID kept in localStorage.
@@ -9,49 +9,17 @@ import type { Heat, Kind } from '../types';
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 export const apiEnabled = API_BASE !== '';
 
-// ---------- shapes from the handoff doc ----------
-export type MachineStatus = 'working' | 'caution' | 'unconfirmed' | 'under_review' | 'out_of_order';
-export type Setting = Heat;
-export type DryerResult = 'soaking' | 'damp' | 'dry' | 'too_hot';
-export type WasherResult = 'soaking' | 'dirty' | 'clean';
-export type ReportReason = 'still_wet' | 'too_hot' | 'wont_start' | 'took_payment' | 'leaking_or_smells' | 'something_else';
-
-export interface MapSpot { aisle: number; side: 'left' | 'right' | 'wall' | 'block'; stack: string; pos: 'top' | 'bottom' }
-export interface Counts { total: number; working: number; free: number }
-export interface RoomSummary { id: string; name: string; washers: Counts; dryers: Counts }
-export interface MachineSummary {
-  id: string; number: number; type: Kind; status: MachineStatus;
-  /** ISO time the current load ends, or null when free. "In use" is not a status. */
-  inUseUntil: string | null;
-  topReason: ReportReason | null; openReports: number; map: MapSpot | null;
-}
-export interface RoomDetail extends RoomSummary { hasMap: boolean; machines: MachineSummary[] }
-export interface SettingStat { setting: Setting; worked: number; loads: number; extraMin: number | null; extraRinse?: number }
-export interface HistoryDayDto { date: string; worked: number; problem: number; bySetting: Partial<Record<Setting, 'worked' | 'problem'>> }
-export interface RecentReport { id: string; kind: 'problem' | 'worked'; reason: ReportReason | null; setting: Setting | null; extraMin: number | null; at: string; sameCount: number }
-export interface MachineDetail extends MachineSummary {
-  roomId: string; roomName: string; location: string; stackLabel: string; washId: string;
-  statusUpdatedAt: string; lastReportAt: string | null; confidence: 1 | 2 | 3; staffNote: string | null;
-  openReportId: string | null; cycleMinutes: number; best: Setting | null; samples: number;
-  settings: SettingStat[]; history: HistoryDayDto[]; recentReports: RecentReport[];
-}
-export interface LoadProfile {
-  need: 'wash' | 'dry' | 'wash_dry'; thickness: 'thin' | 'mixed' | 'thick'; fabric: 'cotton' | 'synthetic' | 'mixed' | 'delicate';
-  size: 'small' | 'half' | 'full'; colors: 'darks' | 'lights' | 'mixed'; avoidShrink: boolean;
-}
-export interface Pick { machineId: string; number: number; type: Kind; setting: Setting; extraMin: number | null; worked: number; loads: number; confidence: 1 | 2 | 3; free: boolean }
-export interface Recommendations { washers: Pick[]; dryers: Pick[]; problems: { machineId: string; number: number; type: Kind; status: MachineStatus }[] }
-export interface ClothesTips {
-  setting: Setting; extraMin: number | null; worked: number; loads: number; why: string;
-  faster: { setting: Setting; extraMin: number | null; worked: number; loads: number; note: string } | null;
-  beforeYouStart: string[]; hangToDry: string | null;
-}
-export interface ApiLoad {
-  id: string; machineId: string; machineNumber: number; machineType: Kind; roomName: string; setting: Setting; extraMin: number;
-  startedAt: string; endsAt: string; state: 'running' | 'done' | 'cancelled'; rated: boolean;
-}
-export interface LoadsResponse { running: ApiLoad[]; done: ApiLoad[]; week: { loads: number; firstTry: number; firstTryOf: number; avgCycleMin: number } }
-export interface DeviceSettings { homeRoomId: string | null; notifications: { cycleDone: boolean; reportedFixed: boolean } }
+// ---------- shapes from docs/api.md (Member B's contract) ----------
+export type ApiStatus = 'works' | 'caution' | 'broken' | 'unknown';
+export interface ApiRoom { roomId: string; hall: string; name: string }
+export interface ApiMachine { code: string; roomId: string; label: string; type: Kind; status: ApiStatus; reason: string; lastReportAt: string | null }
+export interface ApiCounts { total: number; works: number; caution: number; broken: number; unknown: number }
+export interface ApiRoomMachines { roomId: string; machines: ApiMachine[]; summary: Record<Kind, ApiCounts> }
+export interface ApiReport { id: string; machineCode: string; outcome: 'worked_fine' | 'problem'; setting?: string; symptom?: string; createdAt: string }
+export interface ApiMachineDetail { machine: ApiMachine; recentReports: ApiReport[] }
+export type ReportBody =
+  | { outcome: 'worked_fine'; setting: string; honeypot: '' }
+  | { outcome: 'problem'; symptom: string; honeypot: '' };
 
 export class ApiError extends Error {
   status: number;
@@ -90,8 +58,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   let data: unknown = null;
   try { data = await res.json(); } catch { /* empty or non-JSON body */ }
   if (!res.ok) {
-    const e = (data && typeof data === 'object' ? data : {}) as { message?: unknown; error?: unknown };
-    const msg = typeof e.message === 'string' ? e.message : typeof e.error === 'string' ? e.error : '';
+    // docs/api.md: { "error": { "code": "...", "message": "..." } }
+    const e = (data && typeof data === 'object' ? data : {}) as { error?: { message?: unknown } | string; message?: unknown };
+    const msg = typeof e.error === 'object' && typeof e.error?.message === 'string' ? e.error.message
+      : typeof e.error === 'string' ? e.error : typeof e.message === 'string' ? e.message : '';
     if (res.status === 429) throw new ApiError(429, msg || 'You just did that on this machine. Try again in a few minutes.');
     throw new ApiError(res.status, msg || 'Something went wrong. Please try again.');
   }
@@ -99,30 +69,32 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 const enc = encodeURIComponent;
-/** One method per endpoint in the handoff doc's API table. */
+/** One method per endpoint in docs/api.md. */
 export const api = {
-  rooms: () => call<RoomSummary[]>('GET', '/rooms'),
-  room: (roomId: string) => call<RoomDetail>('GET', `/rooms/${enc(roomId)}`),
-  machine: (machineId: string) => call<MachineDetail>('GET', `/machines/${enc(machineId)}`),
-  report: (machineId: string, body: { reason: ReportReason; setting: Setting | null; extraMin: number | null; details: string | null }) =>
-    call<{ reportId: string }>('POST', `/machines/${enc(machineId)}/reports`, body),
-  confirm: (machineId: string, body: { kind: 'same_here' | 'still_broken' | 'works_now'; reportId: string | null }) =>
-    call<{ status: MachineStatus }>('POST', `/machines/${enc(machineId)}/confirmations`, body),
-  outcome: (machineId: string, body: { loadId: string | null; setting: Setting; extraMin: number | null; result: DryerResult | WasherResult }) =>
-    call<{ ok: true }>('POST', `/machines/${enc(machineId)}/outcomes`, body),
-  recommendations: (body: { roomId: string; load: LoadProfile }) => call<Recommendations>('POST', '/recommendations', body),
-  clothesTips: (body: { machineId: string; text: string; chips: string[]; avoidShrinking: boolean }) => call<ClothesTips>('POST', '/clothes-tips', body),
-  startLoad: (body: { machineId: string; setting: Setting; extraMin: number }) => call<ApiLoad>('POST', '/loads', body),
-  updateLoad: (loadId: string, body: { addMin: number } | { cancel: true }) => call<ApiLoad>('PATCH', `/loads/${enc(loadId)}`, body),
-  loads: () => call<LoadsResponse>('GET', `/loads?deviceId=${enc(deviceId())}`),
-  saveDevice: (body: DeviceSettings) => call<{ ok: true }>('PUT', `/devices/${enc(deviceId())}`, body),
+  rooms: () => call<{ rooms: ApiRoom[] }>('GET', '/rooms'),
+  roomMachines: (roomId: string) => call<ApiRoomMachines>('GET', `/rooms/${enc(roomId)}/machines`),
+  machine: (code: string) => call<ApiMachineDetail>('GET', `/machines/${enc(code)}`),
+  report: (code: string, body: ReportBody) => call<{ report: ApiReport; machine: ApiMachine }>('POST', `/machines/${enc(code)}/reports`, body),
+  undo: (reportId: string) => call<{ undone: true; machine: ApiMachine }>('DELETE', `/reports/${enc(reportId)}`),
 };
 
-// ---------- wording <-> the API's fixed lists ----------
-export const REASON_TEXT: Record<ReportReason, string> = {
-  still_wet: 'Still wet', too_hot: 'Too hot', wont_start: 'Won’t start',
-  took_payment: 'Took payment but didn’t run', leaking_or_smells: 'Leaking or smells', something_else: 'Something else',
+// ---------- the API's fixed lists <-> the app's wording ----------
+/** Symptoms per machine type, in the backend's own words (lib/status.ts symptomLabels). */
+export const SYMPTOMS: Record<Kind, [string, string][]> = {
+  washer: [['wont_start', 'Won’t start'], ['wont_drain', 'Won’t drain'], ['clothes_still_dirty', 'Clothes still dirty'], ['leaking', 'Leaking'], ['unusual_noise', 'Unusual noise']],
+  dryer: [['clothes_still_wet', 'Clothes still wet'], ['overheating', 'Overheating'], ['no_heat', 'No heat'], ['wont_start', 'Won’t start'], ['unusual_noise', 'Unusual noise']],
 };
-const REASON_OF: Record<string, ReportReason> = Object.fromEntries(Object.entries(REASON_TEXT).map(([k, v]) => [v, k as ReportReason]));
-/** The report form's wording to the API's reason; anything unknown is "something_else". */
-export const reasonFor = (text: string): ReportReason => REASON_OF[text] || 'something_else';
+/** Symptoms that mean the machine can't be used at all. */
+export const BROKEN_SYMPTOMS = new Set(['wont_start', 'wont_drain', 'leaking']);
+export const symptomText = (code: string) => SYMPTOMS.washer.concat(SYMPTOMS.dryer).find(([k]) => k === code)?.[1] || 'Problem reported';
+/** Report-form wording to the API's symptom code for this machine type, or null if it has none. */
+export const symptomFor = (kind: Kind, text: string) => SYMPTOMS[kind].find(([, t]) => t === text || t.replace('’', "'") === text.replace('’', "'"))?.[0] ?? null;
+
+/** App heat <-> API setting. Washers share names; dryers add "_heat". */
+const DRYER: Partial<Record<Heat, string>> = { high: 'high_heat', medium: 'medium_heat', low: 'low_heat', none: 'no_heat' };
+export const settingFor = (kind: Kind, heat: Heat) => kind === 'dryer' ? DRYER[heat] || 'medium_heat' : (['hot', 'warm', 'cold', 'delicate'].includes(heat) ? heat : 'normal');
+export const heatOf = (kind: Kind, setting: string | undefined): Heat | null => {
+  if (!setting) return null;
+  if (kind === 'dryer') return (Object.entries(DRYER).find(([, v]) => v === setting)?.[0] as Heat) || null;
+  return (['hot', 'warm', 'cold', 'delicate'] as Heat[]).find(h => h === setting) || null;
+};

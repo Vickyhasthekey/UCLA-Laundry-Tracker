@@ -1,12 +1,11 @@
 // Room screen: shared by the app (Room tab) and the QR website.
 import { useEffect, useState } from 'react';
 import { S, UI, emit, go, sheet, toast } from '../store';
-import { Btn, Chip, I, Tile } from '../components/ui';
+import { Btn, Chip, DemoNote, I, Tile } from '../components/ui';
 import { FloorMap } from '../components/FloorMap';
-import { counts, isWorking, mName, room, rowFor, settingText } from '../lib/machines';
+import { counts, isProblem, mName, room, rowFor, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
-import { api, type Recommendations } from '../lib/api';
-import { refreshRoom, toProfile } from '../lib/live';
+import { refreshRoom } from '../lib/live';
 import { Screen } from './Screen';
 import type { Kind, LoadPrefs, Machine, Row, Setting } from '../types';
 
@@ -25,6 +24,9 @@ function YourLoad() {
 
 function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open: (m: Machine) => void }) {
   const kind = S.kindTab, cw = counts(rid, 'washer'), cd = counts(rid, 'dryer'), c = kind === 'washer' ? cw : cd;
+  const note = room(rid).demo
+    ? <DemoNote dark>Sample machines, to show the floor map until the server has Hedrick Summit’s real machines. Reports here stay on this device.</DemoNote>
+    : <DemoNote dark>“In use” only shows your own timers. The server doesn’t track loads yet.</DemoNote>;
   if (view === 'map') return (
     <>
       <div className="sum2 px">
@@ -32,6 +34,7 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
         <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{cd.free} free</b><em>{cd.working}/{cd.total} working</em></button>
       </div>
       <p className="hint px24">Tap a machine to open it</p>
+      {note}
       <div className="px"><div className="mapcard"><FloorMap roomId={rid} onPick={open} /></div></div>
     </>
   );
@@ -43,6 +46,7 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
         <Chip dark sel={kind === 'dryer'} count={cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
       </div>
       <p className="sub px24">{c.working} of {c.total} working</p>
+      {note}
       {ms.length ? <div className="grid px">{ms.map(m => <Tile key={m.id} m={m} onClick={() => open(m)} />)}</div>
         : <div className="px"><div className="empty dark">No {kind}s in this room yet.</div></div>}
     </>
@@ -59,40 +63,26 @@ interface Pick { m: Machine; set: Setting; r?: Row; score: number; tag?: string 
 function Picks({ rid, open }: { rid: string; open: (m: Machine) => void }) {
   const [all, setAll] = useState(false), [probs, setProbs] = useState(false);
   const L = S.load as LoadPrefs, needW = L.need !== 'Dry', needD = L.need !== 'Wash';
-  // With the API, picks come from POST /recommendations; sample rooms rank on this device.
-  const liveRoom = !!room(rid).live, profile = JSON.stringify(L);
-  const [remote, setRemote] = useState<{ key: string; recs: Recommendations | null; err?: string } | null>(null);
-  useEffect(() => {
-    if (!liveRoom) return;
-    let off = false;
-    api.recommendations({ roomId: rid, load: toProfile(JSON.parse(profile)) })
-      .then(recs => { if (!off) setRemote({ key: rid + profile, recs }); })
-      .catch(e => { if (!off) setRemote({ key: rid + profile, recs: null, err: e instanceof Error ? e.message : 'Couldn’t load picks.' }); });
-    return () => { off = true; };
-  }, [liveRoom, rid, profile]);
-  const waiting = liveRoom && remote?.key !== rid + profile;
-  const recs = liveRoom && !waiting ? remote?.recs : null;
-  const rank = (kind: Kind): Pick[] => S.machines.filter(m => m.room === rid && m.kind === kind && m.status === 'free')
+  // Picks are ranked on this device from each machine's reports (the API has no /recommendations).
+  const rank = (kind: Kind): Pick[] => S.machines.filter(m => m.room === rid && m.kind === kind && (m.status === 'free' || m.status === 'unknown'))
     .map(m => { const set = pickSetting(L, kind, m), r = rowFor(m, set.heat); return { m, set, r, score: r && r.d ? (r.n + 1) / (r.d + 2) + r.d / 200 : 0.2 }; })
     .sort((a, b) => b.score - a.score);
-  const fromApi = (kind: Kind): Pick[] => (recs ? (kind === 'washer' ? recs.washers : recs.dryers) : [])
-    .map(p => ({ m: S.machines.find(x => x.id === p.machineId) as Machine, set: { heat: p.setting, extra: p.extraMin || 0 }, r: { heat: p.setting, extra: p.extraMin || 0, n: p.worked, d: p.loads }, score: 0 }))
-    .filter(p => p.m);
-  const ranked = (kind: Kind) => liveRoom ? fromApi(kind) : rank(kind);
+  const ranked = rank;
   const picks: Pick[] = [];
   if (needW) { const w = ranked('washer'); if (w[0]) picks.push({ ...w[0], tag: 'Best washer' }); if (!needD && w[1]) picks.push({ ...w[1], tag: 'Also good' }); }
   if (needD) { const d = ranked('dryer'); if (d[0]) picks.push({ ...d[0], tag: 'Best dryer' }); if (d[1]) picks.push({ ...d[1], tag: 'Also good' }); }
   const ids = new Set(picks.map(p => p.m.id));
   const others = S.machines.filter(m => m.room === rid && !ids.has(m.id)).sort((a, b) => a.kind === b.kind ? a.num - b.num : a.kind === 'washer' ? -1 : 1);
-  const problems = S.machines.filter(m => m.room === rid && !isWorking(m)).sort((a, b) => a.num - b.num);
+  const problems = S.machines.filter(m => m.room === rid && isProblem(m)).sort((a, b) => a.num - b.num);
   const probText = ([['dryer', 'Dryers'], ['washer', 'Washers']] as const).map(([k, w]) => { const l = problems.filter(m => m.kind === k).map(m => m.num); return l.length ? `${w} ${l.join(', ')}` : null; }).filter(Boolean).join(' · ') || 'None right now';
   const line = (p: Pick) => p.r && p.r.d ? (p.m.kind === 'dryer' ? `${p.r.n} of ${p.r.d} dry first try` : `${p.r.n} of ${p.r.d} loads worked`) : 'Few reports yet';
   const colors = ['green', 'blue', 'grey'];
   return (
     <>
       <p className="lbl">Best for your load</p>
+      <DemoNote dark>Ranked on this device from recent reports. The server has no picks yet.</DemoNote>
       <div className="px stack10">
-        {waiting ? <div className="empty dark">Finding the best machines…</div> : remote?.err && liveRoom ? <div className="empty dark">{remote.err}</div> : picks.length ? picks.map((p, i) => (
+        {picks.length ? picks.map((p, i) => (
           <button type="button" key={p.m.id} className={'pick ' + colors[i % 3]} onClick={() => { S.preset = { ...(S.preset || {}), [p.m.id]: p.set }; go('machine', { id: p.m.id }); }}>
             <span className="tabmark" /><span className="pk-n">{p.m.num}</span>
             <span className="pk-t"><em>{p.tag}</em><b>{mName(p.m)}</b><span>{line(p)} · {settingText(p.m.kind, p.set)}</span></span><span className="pk-c">Choose</span>

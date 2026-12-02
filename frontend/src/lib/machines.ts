@@ -12,8 +12,10 @@ export const allRooms = (): Room[] => S.source === 'live' ? S.liveRooms : ROOMS;
 export const room = (id: string): Room => allRooms().find(r => r.id === id) || allRooms()[0] || ROOMS[0];
 export const kindName = (k: Kind) => k === 'dryer' ? 'Dryer' : 'Washer';
 export const mName = (m: Machine) => m.label || `${kindName(m.kind)} ${m.num}`;
-export const isWorking = (m: Machine) => !['caution', 'review', 'out', 'unconfirmed'].includes(m.status);
-export const canStart = (m: Machine) => ['free', 'caution', 'review', 'unconfirmed'].includes(m.status);
+/** Known to work. Unknown machines are neither working nor a problem. */
+export const isWorking = (m: Machine) => m.status === 'free' || m.status === 'inuse';
+export const isProblem = (m: Machine) => ['caution', 'review', 'out', 'unconfirmed'].includes(m.status);
+export const canStart = (m: Machine) => ['free', 'caution', 'review', 'unconfirmed', 'unknown'].includes(m.status);
 export const minsLeft = (ts: number | null | undefined) => Math.max(0, Math.ceil(((ts || 0) - now()) / M));
 export const lower = (s: string | null | undefined) => s ? s.charAt(0).toLowerCase() + s.slice(1) : '';
 
@@ -45,14 +47,14 @@ export const rowFor = (m: Machine, heat: Heat) => m.rows.find(r => r.heat === he
 export const heatShort = (k: Heat) => k === 'none' ? 'No heat' : HEAT_LABEL[k].replace(' heat', '');
 export function handParts(kind: Kind, s: Setting): [string, string] {
   if (kind === 'dryer') return [HEAT_LABEL[s.heat], s.extra ? `+${s.extra} min` : 'No extra time'];
-  return [`${HEAT_LABEL[s.heat]} wash`, s.extra ? '+1 rinse' : 'Normal'];
+  return [`${HEAT_LABEL[s.heat]} wash`, 'Normal'];
 }
 export const settingText = (kind: Kind, s: Setting) => handParts(kind, s).join(' · ');
 export function shortSetting(kind: Kind, s: Setting) {
   if (kind === 'dryer') return `${heatShort(s.heat)}${s.extra ? ' · +' + s.extra + ' min' : ''}`;
-  return `${HEAT_LABEL[s.heat]}${s.extra ? ' · +1 rinse' : ''}`;
+  return HEAT_LABEL[s.heat];
 }
-export const rowSub = (kind: Kind, r: Row) => !r.d ? 'No reports' : kind === 'dryer' ? (r.extra ? `+${r.extra} min` : 'No extra time') : (r.extra ? '+1 rinse' : 'No extra rinse');
+export const rowSub = (kind: Kind, r: Row) => !r.d ? 'No reports' : kind === 'dryer' ? (r.extra ? `+${r.extra} min` : 'No extra time') : `${r.d} load${r.d === 1 ? '' : 's'}`;
 
 export function tileLabel(m: Machine) {
   switch (m.status) {
@@ -61,11 +63,12 @@ export function tileLabel(m: Machine) {
     case 'caution': return m.issue ? m.issue.text : 'Caution';
     case 'review': return 'Under review';
     case 'out': return 'Out of order';
+    case 'unknown': return 'Unknown';
     default: return 'Unconfirmed';
   }
 }
-export type TileClass = 'free' | 'inuse' | 'caution' | 'out' | 'unconf';
-export const tileCls = (m: Pick<Machine, 'status'>): TileClass => ({ free: 'free', inuse: 'inuse', caution: 'caution', review: 'caution', out: 'out', unconfirmed: 'unconf' } as const)[m.status];
+export type TileClass = 'free' | 'inuse' | 'caution' | 'out' | 'unconf' | 'unknown';
+export const tileCls = (m: Pick<Machine, 'status'>): TileClass => ({ free: 'free', inuse: 'inuse', caution: 'caution', review: 'caution', out: 'out', unconfirmed: 'unconf', unknown: 'unknown' } as const)[m.status];
 
 /** The status line on a machine page: [bold lead, rest]. */
 export function sentence(m: Machine): [string, string] {
@@ -74,13 +77,14 @@ export function sentence(m: Machine): [string, string] {
     case 'free':
       if (m.fixedAt && now() - m.fixedAt < 2 * D) return [`Working: fixed by staff ${ago(m.fixedAt)}.`, m.was ? `Was: ${m.was}.` : ''];
       if (m.confirmedAt && now() - m.confirmedAt < 2 * D) return ['Working.', `A student confirmed it works ${ago(m.confirmedAt)}.`];
-      return ['Working.', `No recent problems · ${m.loads2w} loads in the last 2 weeks.`];
+      return ['Working.', `No recent problems · ${m.loads2w} load${m.loads2w === 1 ? '' : 's'} in the last 2 weeks.`];
     case 'inuse':
       if (m.mine) return ['Your load.', `${minsLeft(m.endsAt)} min left · done at ${clock(m.endsAt || now())}.`];
       return ['In use.', `About ${minsLeft(m.endsAt)} min left${m.startedAt ? ` · started ${Math.max(1, Math.round((now() - m.startedAt) / M))} min ago` : ''}.`];
     case 'caution': return [`Caution: ${lower(i ? i.text : 'reported problem')}.`, i ? `${i.count} report${i.count > 1 ? 's' : ''} in the last ${span(i.since)}.` : ''];
     case 'review': return ['Under review: staff are checking.', m.note && m.note !== 'Staff are checking' ? `${m.note}.` : (i ? `Reported: ${lower(i.text)}.` : '')];
     case 'out': return [`Out of order: ${lower(i ? i.text : 'not working')}.`, m.note ? `Staff: ${m.note}.` : 'Staff know about it.'];
+    case 'unknown': return ['Unknown.', 'No recent reports. If you use it, tell others how it went.'];
     default: return ['Unconfirmed: reported broken.', i ? `${i.count} report · ${ago(i.since)}.` : ''];
   }
 }

@@ -8,10 +8,10 @@ const COLS: [number, [number, number][]][] = [
   [188, [[19, 20], [21, 22], [23, 24]]], [226, [[25, 26], [27, 28], [29, 30]]], [290, [[31, 32], [33, 34], [35, 36], [37, 38], [39, 40]]],
 ];
 const ROWS_Y = [58, 106, 154, 202, 250];
-const FILL = { free: 'var(--green)', inuse: '#3A3A3A', caution: 'var(--amber)', out: 'var(--coral)', unconf: '#FFFFFF' };
+const FILL = { free: 'var(--green)', inuse: '#3A3A3A', caution: 'var(--amber)', out: 'var(--coral)', unconf: '#FFFFFF', unknown: 'var(--unknown)' };
 // Free machines take their kind's color (matching the Washers / Dryers cards); problems keep the status color.
 const fillFor = (m: Machine, c: keyof typeof FILL) => c === 'free' && m.kind === 'dryer' ? 'var(--blue)' : FILL[c];
-const KEY: [string, string][] = [['Free washer', 'var(--green)'], ['Free dryer', 'var(--blue)'], ['In use', '#3A3A3A'], ['Caution', 'var(--amber)'], ['Broken', 'var(--coral)']];
+const KEY: [string, string][] = [['Free washer', 'var(--green)'], ['Free dryer', 'var(--blue)'], ['In use', '#3A3A3A'], ['Caution', 'var(--amber)'], ['Broken', 'var(--coral)'], ['Unknown', 'var(--unknown)']];
 
 const POS: [number, number, number][] = [];
 for (const [x, pairs] of COLS) pairs.forEach((p, i) => { POS.push([p[0], x, ROWS_Y[i]]); POS.push([p[1], x, ROWS_Y[i] + 22]); });

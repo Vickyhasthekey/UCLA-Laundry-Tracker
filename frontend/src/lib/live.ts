@@ -1,62 +1,92 @@
-// Brings the API's rooms and machines into the store and sends what students do back to it.
+// Brings the API's rooms and machines into the store and sends students' reports back.
 // With VITE_API_BASE_URL set and the API reachable, its rooms replace the sample rooms
 // (S.source = 'live'). If it can't be reached, the app says so and keeps the sample data.
+//
+// The API (docs/api.md) covers rooms, machines, machine status and reports. Timers, load
+// picks, clothes tips and settings aren't in it, so they stay on this device for every machine.
 import { S, UI, emit, now } from '../store';
-import { BROKEN, HEAT_ORDER, emptyRows, seed } from '../data/sample';
-import { api, apiEnabled, ApiError, REASON_TEXT, reasonFor, type ApiLoad, type LoadProfile, type MachineDetail, type MachineStatus, type MachineSummary, type MapSpot, type RecentReport } from './api';
+import { HEAT_ORDER, ROOMS, emptyRows, seed } from '../data/sample';
+import { api, apiEnabled, ApiError, BROKEN_SYMPTOMS, heatOf, settingFor, symptomFor, symptomText, type ApiMachine, type ApiReport, type ApiRoom, type ApiStatus, type ReportBody } from './api';
 import { shortSetting } from './machines';
-import type { Kind, LoadPrefs, Machine, MachineReport, Setting, Status, UIState } from '../types';
+import type { HistoryDay, Kind, Machine, MachineReport, Room, Setting, Status, UIState } from '../types';
 
-const STATUS: Record<MachineStatus, Status> = { working: 'free', caution: 'caution', unconfirmed: 'unconfirmed', under_review: 'review', out_of_order: 'out' };
+const D = 24 * 3600e3;
 
-/** "In use" isn't a status in the API: a working machine with inUseUntil in the future shows as in use here. */
-function statusOf(s: MachineStatus, inUseUntil: string | null): { status: Status; endsAt: number | null } {
-  const ends = inUseUntil ? Date.parse(inUseUntil) : NaN;
-  if (s === 'working' && ends > now()) return { status: 'inuse', endsAt: ends };
-  return { status: STATUS[s] || 'free', endsAt: null };
-}
-const SIDE = { left: 'left side', right: 'right side', wall: 'right wall', block: 'corner stack' };
-const spotText = (sp: MapSpot | null) => sp ? (sp.side === 'block' ? 'Corner stack' : `Aisle ${sp.aisle} · ${SIDE[sp.side]}`) : null;
+/** The API has no "in use", so a working machine shows as free unless this browser runs a timer on it. */
+const STATUS: Record<ApiStatus, Status> = { works: 'free', unknown: 'unknown', caution: 'caution', broken: 'out' };
+
+/** "Washer 15" -> 15; falls back to the digits in the code (rw15). */
+const numberOf = (a: ApiMachine) => Number((a.label.match(/\d+/) || a.code.match(/\d+/) || ['0'])[0]);
+
+/** Room name for the header: the hall, plus the room's own name when it isn't just "Laundry Room". */
+const roomName = (r: ApiRoom) => !r.hall ? r.name : !r.name || /^laundry room$/i.test(r.name.trim()) ? r.hall : `${r.hall} · ${r.name}`;
 
 /** Keep the student's own running timer, which this browser knows about. */
 function keepMine(m: Machine, prev?: Machine) {
   if (prev?.mine && S.loads.some(l => l.id === prev.mine && !l.done)) Object.assign(m, { status: 'inuse', mine: prev.mine, endsAt: prev.endsAt, startedAt: prev.startedAt });
 }
 
-function fromSummary(a: MachineSummary, roomId: string, prev?: Machine): Machine {
-  const { status, endsAt } = statusOf(a.status, a.inUseUntil);
+/** Status, reason and report time from any response that carries a machine. */
+function applyStatus(m: Machine, a: ApiMachine) {
+  const at = a.lastReportAt ? Date.parse(a.lastReportAt) : NaN;
+  if (!(m.mine && m.status === 'inuse')) Object.assign(m, { status: STATUS[a.status] || 'free', endsAt: null });
+  const problem = a.status === 'caution' || a.status === 'broken';
+  const code = symptomFor(a.type, a.reason || ''), text = code ? symptomText(code) : a.reason || 'Reported problem';
+  m.issue = problem ? { text, count: m.issue?.text === text ? m.issue.count : 1, since: at || now() } : null;
+  m.updatedAt = at || m.updatedAt || now();
+}
+
+function fromApi(a: ApiMachine, prev?: Machine): Machine {
   const m: Machine = {
-    id: a.id, room: roomId, kind: a.type, num: a.number, code: a.id, live: true, status, endsAt,
-    loc: prev?.loc || spotText(a.map) || 'Spot in the room not added yet',
-    stack: prev?.stack ?? (a.map && a.map.side !== 'block' ? `Stack ${a.map.stack} · ${a.map.pos}` : null),
+    id: a.code, room: a.roomId, kind: a.type, num: numberOf(a), code: a.code, label: a.label, live: true, status: 'free', endsAt: null,
+    loc: prev?.loc || 'Spot in the room not added yet', stack: prev?.stack ?? null,
     rows: prev?.rows || emptyRows(a.type), reports: prev?.reports || [], history: prev?.history, detailed: prev?.detailed,
-    issue: a.topReason ? { text: REASON_TEXT[a.topReason], count: Math.max(1, a.openReports), since: prev?.issue?.since ?? now() } : null,
-    note: prev?.note || '', loads2w: prev?.loads2w ?? 0, updatedAt: prev?.updatedAt ?? now(), openReportId: prev?.openReportId,
-    sameMine: prev?.sameMine,
+    issue: prev?.issue || null, note: '', loads2w: prev?.loads2w ?? 0, updatedAt: prev?.updatedAt ?? 0, sameMine: prev?.sameMine,
   };
+  applyStatus(m, a);
   keepMine(m, prev);
   return m;
 }
 
-function toReport(r: RecentReport, kind: Kind): MachineReport {
-  const set = r.setting ? shortSetting(kind, { heat: r.setting, extra: kind === 'dryer' ? r.extraMin || 0 : 0 }) : '';
-  const base = { id: r.id, at: Date.parse(r.at) || now(), same: r.sameCount, mine: false };
-  if (r.kind === 'worked') return { ...base, kind: 'worked', text: set ? `Worked · ${set}` : 'Worked' };
-  const text = r.reason ? REASON_TEXT[r.reason] : 'Problem reported', broken = BROKEN.has(text);
-  return { ...base, kind: broken ? 'broken' : 'problem', text: broken || !set ? text : `${text} · ${set}` };
+function toReport(r: ApiReport, kind: Kind): MachineReport {
+  const base = { id: r.id, at: Date.parse(r.createdAt) || now(), same: 0, mine: false };
+  if (r.outcome === 'worked_fine') {
+    const heat = heatOf(kind, r.setting);
+    return { ...base, kind: 'worked', text: heat ? `Worked · ${shortSetting(kind, { heat, extra: 0 })}` : 'Worked' };
+  }
+  return { ...base, kind: r.symptom && BROKEN_SYMPTOMS.has(r.symptom) ? 'broken' : 'problem', text: symptomText(r.symptom || '') };
 }
 
-function applyDetail(m: Machine, d: MachineDetail) {
-  if (!(m.mine && m.status === 'inuse')) Object.assign(m, statusOf(d.status, d.inUseUntil));
-  m.loc = d.location || m.loc; m.stack = d.stackLabel || null; m.note = d.staffNote || '';
-  m.rows = HEAT_ORDER[m.kind].map(heat => {
-    const st = d.settings.find(x => x.setting === heat);
-    return { heat, extra: m.kind === 'dryer' ? st?.extraMin ?? 0 : st?.extraRinse ?? 0, n: st?.worked ?? 0, d: st?.loads ?? 0 };
-  });
-  m.reports = d.recentReports.map(r => toReport(r, m.kind));
-  m.history = d.history.map(h => ({ date: h.date, marks: Object.fromEntries(Object.entries(h.bySetting).map(([k, v]) => [k, v === 'worked' ? 'w' : 'p'])) }));
-  m.issue = d.topReason ? { text: REASON_TEXT[d.topReason], count: Math.max(1, d.openReports), since: Date.parse(d.lastReportAt || d.statusUpdatedAt) || now() } : null;
-  m.openReportId = d.openReportId; m.loads2w = d.samples; m.updatedAt = Date.parse(d.statusUpdatedAt) || now(); m.detailed = true;
+/** Settings stats and the history chart, from the recent reports. Only "worked fine" reports name a setting. */
+function applyReports(m: Machine, reports: ApiReport[]) {
+  const live = reports.filter(r => r.machineCode === m.code);
+  m.reports = live.map(r => toReport(r, m.kind));
+  const worked = (heat: string) => live.filter(r => r.outcome === 'worked_fine' && heatOf(m.kind, r.setting) === heat).length;
+  m.rows = HEAT_ORDER[m.kind].map(heat => { const n = worked(heat); return { heat, extra: 0, n, d: n }; });
+  m.loads2w = live.filter(r => now() - Date.parse(r.createdAt) < 14 * D).length;
+  const days: HistoryDay[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const day = new Date(now() - i * D).toISOString().slice(0, 10), marks: HistoryDay['marks'] = {};
+    for (const r of live) {
+      const heat = r.createdAt.slice(0, 10) === day ? heatOf(m.kind, r.setting) : null;
+      if (heat && r.outcome === 'worked_fine') marks[heat] = 'w';
+    }
+    days.push({ date: day, marks });
+  }
+  m.history = days;
+  m.detailed = true;
+}
+
+/** Hedrick Summit from the sample data, hard-coded as a demo room next to the API's rooms so the
+ *  floor map can be shown. The API has no map data yet (docs/api-proposal.md, phase 1). Its machines
+ *  are sample machines: reports and timers on them stay on this device. Set to false to hide it. */
+const MAP_DEMO = true;
+const MAP_DEMO_ROOM = 'hedrick-summit';
+function mapDemo(): { room: Room; machines: Machine[] } | null {
+  const r = ROOMS.find(x => x.id === MAP_DEMO_ROOM);
+  if (!MAP_DEMO || !r) return null;
+  const kept = S.machines.filter(m => !m.live && m.room === MAP_DEMO_ROOM); // keep what was done in the demo
+  return { room: { ...r, demo: true }, machines: kept.length ? kept : seed(Date.now()).machines.filter(m => m.room === MAP_DEMO_ROOM) };
 }
 
 function setLive(state: UIState['live']['state'], error?: string) { UI.live = { state, error, machines: S.machines.filter(m => m.live).length }; }
@@ -72,12 +102,13 @@ export async function syncLive() {
   if (!apiEnabled) { if (S.source === 'live') backToSample(); setLive('off'); emit(); return; }
   setLive('loading'); emit();
   try {
-    const rooms = await api.rooms();
-    const details = [];
-    for (const r of rooms) details.push(await api.room(r.id)); // one at a time: the API is throttled
+    const { rooms } = await api.rooms();
+    const lists = [];
+    for (const r of rooms) lists.push(await api.roomMachines(r.roomId)); // one at a time: the API is rate limited
     const prev = new Map(S.machines.filter(m => m.live).map(m => [m.id, m]));
-    S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id))));
-    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, hasMap: d.hasMap, live: true }));
+    const demo = mapDemo();
+    S.machines = [...lists.flatMap(l => l.machines.map(a => fromApi(a, prev.get(a.code)))), ...(demo ? demo.machines : [])];
+    S.liveRooms = [...rooms.map(r => ({ id: r.roomId, name: roomName(r), slug: r.roomId, hasMap: false, live: true })), ...(demo ? [demo.room] : [])];
     S.source = 'live';
     if (!S.liveRooms.some(r => r.id === S.viewRoom) && S.liveRooms[0]) S.viewRoom = S.liveRooms[0].id;
     setLive('ok');
@@ -88,47 +119,66 @@ export async function syncLive() {
   emit();
 }
 
-/** Re-read one room (status and in-use times). */
+/** Re-read one room's machine statuses. */
 export async function refreshRoom(roomId: string) {
   if (S.source !== 'live') return;
   try {
-    const d = await api.room(roomId);
+    const l = await api.roomMachines(roomId);
     const prev = new Map(S.machines.filter(m => m.room === roomId).map(m => [m.id, m]));
-    S.machines = [...S.machines.filter(m => m.room !== roomId), ...d.machines.map(a => fromSummary(a, roomId, prev.get(a.id)))];
+    S.machines = [...S.machines.filter(m => m.room !== roomId), ...l.machines.map(a => fromApi(a, prev.get(a.code)))];
     emit();
   } catch { /* keep what we had */ }
 }
 
-/** Re-read one machine: settings stats, history, recent reports. */
+/** Re-read one machine: status and recent reports. */
 export async function refreshMachine(id: string) {
   const m = S.machines.find(x => x.id === id);
   if (!m?.live) return;
-  try { applyDetail(m, await api.machine(id)); emit(); } catch { /* the page keeps the last data */ }
+  try { const d = await api.machine(m.code); applyStatus(m, d.machine); applyReports(m, d.recentReports); emit(); } catch { /* the page keeps the last data */ }
 }
 
-/** Runs one API call for a live machine. Returns an error message, or null when it worked. */
-async function attempt(fn: () => Promise<unknown>, after?: string): Promise<string | null> {
-  try { await fn(); if (after) await refreshMachine(after); return null; } catch (e) { return message(e); }
+/** Id of the last report this browser sent, for Undo. */
+let lastReportId: string | null = null;
+
+/** Sends one report, then re-reads the machine. Returns an error message, or null when it worked. */
+async function send(m: Machine, body: ReportBody): Promise<string | null> {
+  try {
+    lastReportId = null;
+    const r = await api.report(m.code, body);
+    lastReportId = r.report.id;
+    applyStatus(m, r.machine);
+    await refreshMachine(m.id);
+    return null;
+  } catch (e) { return message(e); }
 }
+const problem = (m: Machine, symptom: string) => send(m, { outcome: 'problem', symptom, honeypot: '' });
+const worked = (m: Machine, set: Setting) => send(m, { outcome: 'worked_fine', setting: settingFor(m.kind, set.heat), honeypot: '' });
+
+/** The symptom behind the machine's current problem, for "Same here" and "Still broken". */
+function currentSymptom(m: Machine) {
+  return (m.issue && symptomFor(m.kind, m.issue.text)) || (m.kind === 'dryer' ? 'clothes_still_wet' : 'wont_start');
+}
+/** "Works now" has to name a setting: the one that has worked most here, else a middle one. */
+const usualSetting = (m: Machine): Setting => ({ heat: [...m.rows].sort((a, b) => b.n - a.n)[0]?.n ? [...m.rows].sort((a, b) => b.n - a.n)[0].heat : m.kind === 'dryer' ? 'medium' : 'warm', extra: 0 });
 
 export const live = {
-  report: (m: Machine, problem: string, details: string, set: Setting) => attempt(() => api.report(m.id, {
-    reason: reasonFor(problem), setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : null, details: details.trim().slice(0, 140) || null,
-  }), m.id),
-  confirm: (m: Machine, kind: 'same_here' | 'still_broken' | 'works_now', reportId: string | null) =>
-    attempt(async () => { const r = await api.confirm(m.id, { kind, reportId }); Object.assign(m, statusOf(r.status, null)); }, m.id),
-  outcome: (m: Machine, loadId: string | null, set: Setting, result: 'soaking' | 'damp' | 'dry' | 'too_hot' | 'dirty' | 'clean') =>
-    attempt(() => api.outcome(m.id, { loadId, setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : null, result }), m.id),
-  /** Starts the load on the server; returns the server's load, or an error message. */
-  async startLoad(m: Machine, set: Setting): Promise<ApiLoad | string> {
-    try { return await api.startLoad({ machineId: m.id, setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : 0 }); } catch (e) { return message(e); }
+  lastReportId: () => lastReportId,
+  /** DELETE /reports/{id}: only the device that sent it can undo it. */
+  async undo(m: Machine, reportId: string): Promise<string | null> {
+    try { const r = await api.undo(reportId); applyStatus(m, r.machine); await refreshMachine(m.id); return null; } catch (e) { return message(e); }
   },
-  updateLoad: (loadId: string, body: { addMin: number } | { cancel: true }) => attempt(() => api.updateLoad(loadId, body)),
-  saveDevice: () => { if (S.source === 'live') api.saveDevice({ homeRoomId: S.home, notifications: { cycleDone: S.prefs.cycleDone, reportedFixed: S.prefs.fixed } }).catch(() => { /* settings also stay on this device */ }); },
+  /** The report form. The API takes the symptom only: no setting or free text with a problem. */
+  report: (m: Machine, text: string) => {
+    const symptom = symptomFor(m.kind, text);
+    return symptom ? problem(m, symptom) : Promise.resolve('Pick one of the listed problems.');
+  },
+  /** "Same here" (on a report, or the machine's problem), "Still broken" and "Works now". The API has
+   *  no confirmations, so each one is a new report with the same symptom, or a "worked fine". */
+  confirm: (m: Machine, kind: 'same_here' | 'still_broken' | 'works_now', reportText?: string) =>
+    kind === 'works_now' ? worked(m, usualSetting(m)) : problem(m, (reportText && symptomFor(m.kind, reportText)) || currentSymptom(m)),
+  /** "How dry?" / "How did it go?" after a timer. */
+  outcome: (m: Machine, set: Setting, result: 'soaking' | 'damp' | 'dry' | 'too_hot' | 'dirty' | 'clean') => {
+    if (result === 'dry' || result === 'clean') return worked(m, set);
+    return problem(m, result === 'too_hot' ? 'overheating' : result === 'dirty' ? 'clothes_still_dirty' : m.kind === 'dryer' ? 'clothes_still_wet' : 'wont_drain');
+  },
 };
-
-/** The load sheet's choices in the API's words. */
-export function toProfile(L: LoadPrefs): LoadProfile {
-  const low = (s: string) => s.toLowerCase() as never;
-  return { need: L.need === 'Wash' ? 'wash' : L.need === 'Dry' ? 'dry' : 'wash_dry', thickness: low(L.thick), fabric: low(L.fabric), size: low(L.full), colors: low(L.colors), avoidShrink: L.avoid };
-}

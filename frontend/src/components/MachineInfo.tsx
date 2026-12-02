@@ -44,10 +44,11 @@ export function History({ m }: { m: Machine }) {
   const [range, setRange] = useState<'1W' | '2W' | '1M'>('2W');
   const days = range === '1W' ? 7 : range === '2W' ? 14 : 30;
   const data = useMemo<Day[]>(() => {
-    if (m.history?.length) return m.history.slice(-days).map(h => m.rows.map(row => h.marks[row.heat] || 'n'));
+    // API machines show only what the reports say; sample machines draw a generated history.
+    if (m.live || m.history?.length) return (m.history || []).slice(-days).map(h => m.rows.map(row => h.marks[row.heat] || 'n'));
     let s = m.num * 13 + m.room.length; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
     return Array.from({ length: days }, () => m.rows.map(row => { const use = row.d ? row.d / 14 : 0.05; if (r() > Math.min(0.85, use)) return 'n'; return r() < (row.d ? row.n / row.d : 1) ? 'w' : 'p'; }));
-  }, [m.history, m.num, m.room, m.rows, days]);
+  }, [m.history, m.live, m.num, m.room, m.rows, days]);
   const step = 252 / Math.max(1, data.length), dot = Math.min(10, step - 2), lab = m.rows.map(x => HEAT_LABEL[x.heat].replace(' heat', ''));
   return (
     <div className="hist">

@@ -1,5 +1,6 @@
-// Everything a student or staff member can do. For machines from the API (m.live) the
-// student actions also go to the server through lib/live.ts; the staff site stays local.
+// Everything a student or staff member can do. For machines from the API (m.live), reports
+// also go to the server through lib/live.ts. Timers, settings and the staff site stay local:
+// the API (docs/api.md) has no routes for them yet.
 import { S, UI, emit, now, toast } from '../store';
 import { BASE_MIN, BROKEN, emptyRows } from '../data/sample';
 import { byId, lower, mName, room, shortSetting } from './machines';
@@ -10,20 +11,15 @@ const M = 60e3;
 
 const remember = (m: Machine) => { if (!S.myReports) S.myReports = []; if (!S.myReports.includes(m.id)) S.myReports.push(m.id); };
 
-export function setHome(id: string) { S.home = id; S.viewRoom = id; S.onboarded = true; UI.sheet = null; UI.app.tab = 'room'; UI.app.stack = []; live.saveDevice(); toast(`${room(id).name} is your home room`); }
+export function setHome(id: string) { S.home = id; S.viewRoom = id; S.onboarded = true; UI.sheet = null; UI.app.tab = 'room'; UI.app.stack = []; toast(`${room(id).name} is your home room`); }
 export function skipOnboarding() { S.onboarded = true; emit(); }
 export function viewRoom(id: string) { S.viewRoom = id; UI.sheet = null; UI.app.tab = 'room'; UI.app.stack = []; emit(); }
-export function togglePref(k: 'cycleDone' | 'fixed') { S.prefs[k] = !S.prefs[k]; live.saveDevice(); emit(); }
+export function togglePref(k: 'cycleDone' | 'fixed') { S.prefs[k] = !S.prefs[k]; emit(); }
 
 // ---------- timers ----------
-export async function startLoad(m: Machine, setting: Setting) {
-  let id = 'L' + now(), t = now();
-  let endsAt = t + (BASE_MIN[m.kind] + (m.kind === 'dryer' ? setting.extra : setting.extra * 6)) * M;
-  if (m.live) {
-    const res = await live.startLoad(m, setting);
-    if (typeof res === 'string') { toast(res); return; }
-    id = res.id; t = Date.parse(res.startedAt) || t; endsAt = Date.parse(res.endsAt) || endsAt;
-  }
+export function startLoad(m: Machine, setting: Setting) {
+  const id = 'L' + now(), t = now();
+  const endsAt = t + (BASE_MIN[m.kind] + (m.kind === 'dryer' ? setting.extra : 0)) * M;
   const load: Load = { id, machineId: m.id, kind: m.kind, setting: { ...setting }, startedAt: t, endsAt, done: false, ping: S.prefs.cycleDone };
   S.loads.unshift(load);
   Object.assign(m, { status: 'inuse', mine: load.id, startedAt: t, endsAt, updatedAt: t });
@@ -38,14 +34,12 @@ export async function startLoad(m: Machine, setting: Setting) {
 export function addTime(load: Load, min = 9) {
   load.endsAt += min * M; load.setting.extra = (load.setting.extra || 0) + min;
   const m = byId(load.machineId); if (m && m.mine === load.id) m.endsAt = load.endsAt;
-  if (m?.live) live.updateLoad(load.id, { addMin: min }).then(err => { if (err) toast(err); });
   toast(`Added ${min} min · done at ${new Date(load.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
 }
 export function togglePing(load: Load) { load.ping = !load.ping; emit(); }
 export function cancelLoad(load: Load) {
   S.loads = S.loads.filter(l => l !== load);
   const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { status: 'free', mine: null, endsAt: null, updatedAt: now() });
-  if (m?.live) live.updateLoad(load.id, { cancel: true }).then(err => { if (err) toast(err); });
   UI.sheet = null;
   if (UI.surface === 'web') UI.web.stack = UI.web.stack.filter(s => s.loadId !== load.id);
   else { UI.app.tab = 'loads'; UI.app.stack = []; }
@@ -80,7 +74,7 @@ export function rate(load: Load, value: Rating) {
   const thanks = good ? `Thanks! Added to ${mName(m)}’s reports` : `Thanks. Others will see this on ${mName(m)}`;
   if (m.live) {
     const result = RESULT[value];
-    if (result) live.outcome(m, load.id, load.setting, result).then(err => toast(err || thanks));
+    if (result) live.outcome(m, load.setting, result).then(err => err ? toast(err) : sentToast(m, thanks));
     else emit(); // "Had a problem" goes on to the report form
     return;
   }
@@ -93,23 +87,40 @@ export function rate(load: Load, value: Rating) {
 }
 
 function toInbox(m: Machine, problem: string, details: string, setting?: string, status: AdminReport['status'] = 'New') {
-  S.adminReports.unshift({ id: 'a' + now() + Math.random().toString(36).slice(2, 6), machineId: m.id, problem, details: details.trim(), at: now(), status, fromMe: true, setting });
+  const id = 'a' + now() + Math.random().toString(36).slice(2, 6);
+  S.adminReports.unshift({ id, machineId: m.id, problem, details: details.trim(), at: now(), status, fromMe: true, setting });
+  return id;
+}
+
+/** After a report reaches the API: the toast offers Undo (DELETE /reports/{id}) for a few seconds. */
+function sentToast(m: Machine, msg: string, inboxId?: string) {
+  // Sample machines in the Hedrick Summit demo room aren't on the server, so nobody else sees these.
+  if (!m.live && S.source === 'live') { toast('Saved on this device only. Hedrick Summit is a demo room.'); return; }
+  const reportId = live.lastReportId();
+  if (!m.live || !reportId) { toast(msg); return; }
+  toast(msg, { label: 'Undo', run: async () => {
+    const err = await live.undo(m, reportId);
+    if (err) { toast(err); return; }
+    if (inboxId) S.adminReports = S.adminReports.filter(r => r.id !== inboxId);
+    m.sameMine = false;
+    toast('Report undone');
+  } });
 }
 
 /** Returns true when the report was saved. */
 export async function sendReport(m: Machine, problem: string, details: string, setting: Setting): Promise<boolean> {
   const s = shortSetting(m.kind, setting);
   if (m.live) {
-    const err = await live.report(m, problem, details, setting);
+    const err = await live.report(m, problem);
     if (err) { toast(err); return false; }
   } else {
     const broken = BROKEN.has(problem);
     m.reports.unshift(report(broken ? 'broken' : 'problem', broken || problem === 'Something else' ? problem : `${problem} · ${s}`));
     addIssue(m, problem);
   }
-  toInbox(m, problem, details, s);
+  const inboxId = toInbox(m, problem, details, s);
   remember(m);
-  toast('Report sent. Staff and other students will see it.');
+  sentToast(m, 'Report sent. Staff and other students will see it.', inboxId);
   return true;
 }
 
@@ -117,7 +128,7 @@ export async function sendReport(m: Machine, problem: string, details: string, s
 export async function sameHere(m: Machine, r?: MachineReport) {
   if (r ? r.mineSame : m.sameMine) return;
   if (m.live) {
-    const err = await live.confirm(m, 'same_here', r ? r.id : m.openReportId || null);
+    const err = await live.confirm(m, 'same_here', r?.text);
     if (err) { toast(err); return; }
     const again = r && m.reports.find(x => x.id === r.id);
     if (again) again.mineSame = true; else m.sameMine = true;
@@ -127,17 +138,17 @@ export async function sameHere(m: Machine, r?: MachineReport) {
     if (m.issue) m.issue.count++;
   }
   remember(m);
-  toast('Added your report'); emit();
+  sentToast(m, 'Added your report'); emit();
 }
 
 /** The quick check on an unconfirmed machine. */
 export async function confirmUnconf(m: Machine, broken: boolean) {
   UI.pop = null;
   if (m.live) {
-    const err = await live.confirm(m, broken ? 'still_broken' : 'works_now', m.openReportId || null);
+    const err = await live.confirm(m, broken ? 'still_broken' : 'works_now');
     if (err) { toast(err); return; }
     if (broken) remember(m);
-    toast(broken ? `Thanks. Others will see ${mName(m)} is still broken` : `Thanks for checking ${mName(m)}`);
+    sentToast(m, broken ? `Thanks. Others will see ${mName(m)} is still broken` : `Thanks for checking ${mName(m)}`);
     return;
   }
   if (broken) {
@@ -173,6 +184,8 @@ export function markFixed(m: Machine) {
   S.adminReports.filter(r => r.machineId === m.id && r.status !== 'Fixed').forEach(r => { r.status = 'Fixed'; });
   notifyReporters(m, `${mName(m)} is fixed`, 'Thanks for reporting it.');
 }
+/** WASH's 6-digit machine ID from the machine's sticker; empty clears it. */
+export function setWashId(m: Machine, id: string) { m.washId = id || null; }
 export function sendToWash(r: AdminReport) {
   const m = byId(r.machineId); r.status = 'Sent to WASH';
   if (m && m.status !== 'out') { m.status = 'out'; m.note = 'Repair requested from WASH'; m.updatedAt = now(); if (!m.issue) m.issue = { text: r.problem, count: 1, since: r.at }; }

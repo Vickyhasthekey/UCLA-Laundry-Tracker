@@ -2,7 +2,7 @@
 // Mutate S or UI, then call emit(); components re-render through useStore().
 import { useSyncExternalStore } from 'react';
 import { HOME_DEFAULT, seed } from './data/sample';
-import type { State, UIState, SheetState, StackItem, ScreenName, Notice } from './types';
+import type { State, UIState, SheetState, StackItem, ScreenName, Notice, ToastAction } from './types';
 
 const KEY = 'laundry-tracker-v5';
 
@@ -55,9 +55,9 @@ export function resetAll() {
 }
 
 // ---------- screen helpers ----------
-export function toast(msg: string) {
-  const id = Date.now() + Math.random(); UI.toast = { msg, id }; emit();
-  setTimeout(() => { if (UI.toast && UI.toast.id === id) { UI.toast = null; emit(); } }, 2600);
+export function toast(msg: string, action?: ToastAction) {
+  const id = Date.now() + Math.random(); UI.toast = { msg, id, action }; emit();
+  setTimeout(() => { if (UI.toast && UI.toast.id === id) { UI.toast = null; emit(); } }, action ? 6000 : 2600);
 }
 export function banner(b: Notice) {
   const id = Date.now() + Math.random(); UI.banner = { ...b, id }; emit();
