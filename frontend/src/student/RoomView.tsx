@@ -16,7 +16,7 @@ function YourLoad({ rid }: { rid: string }) {
   const L = S.load;
   if (S.source === 'live') {
     const running = S.loads.filter(l => !l.done), first = running[0];
-    return <div className="px mb16"><div className="yourload" style={{ background: 'var(--blue, #add5f0)' }}><span className="tabmark" /><span className="yl-i">{I('timer',24)}</span><span className="yl-t"><b>Personal laundry timer</b><span>{first ? `${running.length} running · saved in this browser` : room(rid).demo ? 'Sample machines · timers stay in this browser' : 'Choose a machine to start a timer'}</span></span><button type="button" className="yl-b" onClick={() => first ? go('timer',{loadId:first.id}) : toast('Choose a washer or dryer, enter its cycle time, then tap Start timer.')}>{first ? 'View timer' : 'How to start'}</button></div></div>;
+    return <div className="px mb16"><div className="yourload personal-timer" style={{ background: 'var(--blue, #add5f0)' }}><span className="tabmark" /><span className="yl-i">{I('timer',24)}</span><span className="yl-t"><b>Personal laundry timer</b><span>{first ? `${running.length} running · saved in this browser` : room(rid).demo ? 'Sample machines · timers stay in this browser' : 'Choose a machine to start a timer'}</span></span><button type="button" className="yl-b" onClick={() => first ? go('timer',{loadId:first.id}) : toast('Choose a washer or dryer, enter its cycle time, then tap Start timer.')}>{first ? 'View timer' : 'How to start'}</button></div></div>;
   }
   return (
     <div className="px mb16"><div className="yourload"><span className="tabmark" /><span className="yl-i">{I('shirt', 24)}</span>
@@ -142,7 +142,7 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         {R.live && live.state === 'loading' ? <p className="sub live-note">Loading the latest reports…</p> : null}
         {!isHome ? <div className="sethome"><Btn kind="grey" icon="home" small onClick={() => { if (web) { S.webHome = rid; toast('Saved in this browser'); } else A.setHome(rid); }}>Set as home</Btn></div> : null}
       </div>
-      {R.demo ? <DemoNote dark>Hedrick Summit floor-map demo · sample machines and local reports. These are separate from the shared reporting API.</DemoNote> : null}
+      {R.demo ? <div className="map-demo-notice"><DemoNote dark>Sample machines. Reports stay in this browser.</DemoNote></div> : null}
       <YourLoad rid={rid} />
       {S.load && view === 'grid' ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
       <div className="px mt16"><button type="button" className="linkrow dark" disabled={!!R.demo} onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button></div>
