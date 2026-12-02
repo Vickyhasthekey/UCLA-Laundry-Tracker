@@ -38,7 +38,7 @@ export interface Recommendations { washers: Pick[]; dryers: Pick[]; problems: { 
 export interface ClothesTips {
   setting: Setting; extraMin: number | null; worked: number; loads: number; why: string;
   faster: { setting: Setting; extraMin: number | null; worked: number; loads: number; note: string } | null;
-  beforeYouStart: string[]; hangToDry: string | null;
+  beforeYouStart: string[]; hangToDry: string | null; airDry?: boolean; source?: string;
 }
 export interface ApiLoad {
   id: string; machineId: string; machineNumber: number; machineType: Kind; roomName: string; setting: Setting; extraMin: number;

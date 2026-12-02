@@ -1,0 +1,6 @@
+{
+  "name": "laundry-features", "private": true, "type": "module",
+  "scripts": {"test": "node --test", "build": "esbuild src/handler.mjs --bundle --platform=node --target=node22 --format=cjs --outfile=build/index.js"},
+  "dependencies": {"@aws-sdk/client-bedrock-runtime": "^3.0.0", "@aws-sdk/client-dynamodb": "^3.0.0", "@aws-sdk/lib-dynamodb": "^3.0.0", "@aws-sdk/client-secrets-manager": "^3.0.0"},
+  "devDependencies": {"esbuild": "^0.25.0"}
+}

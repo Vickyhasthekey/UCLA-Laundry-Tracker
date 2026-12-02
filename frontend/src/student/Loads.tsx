@@ -25,7 +25,7 @@ export function Timer({ loadId }: { loadId: string }) {
         <div className="stat"><span>{L.kind === 'dryer' ? 'Heat' : 'Wash'}</span><b>{heatShort(L.setting.heat)}</b></div>
         <div className="stat yellow"><span>{L.kind === 'dryer' ? 'Extra' : 'Rinse'}</span><b>{L.kind === 'dryer' ? (L.setting.extra ? '+' + L.setting.extra : '0') : (L.setting.extra ? '+1' : '0')}<small>{L.kind === 'dryer' ? 'min' : ''}</small></b></div>
       </div>
-      <div className="trow"><span className="ti">{I('bell', 18)}</span><span>Ping me when it’s done</span><Toggle dark on={L.ping} label="Ping me when it’s done" onClick={() => A.togglePing(L)} /></div>
+      <div className="trow"><span className="ti">{I('bell', 18)}</span><span>{m.live ? 'Show a reminder while this page is open' : 'Ping me when it’s done'}</span><Toggle dark on={L.ping} label="Ping me when it’s done" onClick={() => A.togglePing(L)} /></div>
       <div className="row2">
         {L.kind === 'dryer' ? <Btn kind="grey" icon="plus" full onClick={() => A.addTime(L, 9)}>+9 min</Btn> : null}
         <Btn kind="dark" full onClick={() => sheet('cancel', { loadId: L.id })}>Cancel</Btn>
@@ -38,9 +38,10 @@ export function Timer({ loadId }: { loadId: string }) {
         <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{UI.surface === 'web' ? 'Back' : 'My loads'}</span></div>
         <IconBtn icon="pin" label={`Open ${mName(m)}`} onClick={() => go('machine', { id: m.id })} />
       </div>
+      {m.live ? <p className="sm muted px24">Personal estimate · saved in this browser. It does not control the machine or send push alerts when the page is closed.</p> : null}
       <div className="px24 mt16"><b className="t20">{mName(m)}</b><p className="muted m0">{settingText(L.kind, L.setting)} · {room(m.room).name}</p></div>
       <div className="bigtime" role="timer" aria-live="off">{L.done ? 'Done' : mmss(left)}</div>
-      <div className="ends px24">{L.done ? <span>Grab your laundry.</span> : <><span>left,</span><mark>done at {clock(L.endsAt)}</mark></>}</div>
+      <div className="ends px24">{L.done ? <span>{m.live ? 'Timer finished. Check the machine.' : 'Grab your laundry.'}</span> : <><span>left,</span><mark>done at {clock(L.endsAt)}</mark></>}</div>
       <div className="ticks px24" aria-hidden="true">{Array.from({ length: 30 }, (_, i) => <i key={i} className={i < el ? 'on' : ''} />)}</div>
       <div className="tlabels px24"><span>Started {clock(L.startedAt)}</span><span>{clock(L.endsAt)}</span></div>
     </Screen>
@@ -54,7 +55,7 @@ function RunCard({ l }: { l: Load }) {
     <button type="button" className={'runcard ' + (l.kind === 'dryer' ? 'yellow' : 'blue')} onClick={() => go('timer', { loadId: l.id })}>
       <span className="tabmark" />
       <span className="rc-h"><span className="thumb">{m.num}</span><span className="rc-t"><b>{mName(m)}</b><em>{settingText(l.kind, l.setting)}</em></span><span className="rc-go">{I('arrow-up-right', 18)}</span></span>
-      <span className="rc-s"><span className="phase">{l.kind === 'dryer' ? 'Drying' : 'Washing'}</span><b>{Math.max(1, Math.ceil(left / 60e3))} min left</b></span>
+      <span className="rc-s"><span className="phase">{m.live ? 'Your timer' : l.kind === 'dryer' ? 'Drying' : 'Washing'}</span><b>{Math.max(1, Math.ceil(left / 60e3))} min left</b></span>
       <span className="prog"><i style={{ width: `${pct * 100}%` }} /><u style={{ left: `${pct * 100}%` }} /></span>
       <span className="rc-f"><span>Started {clock(l.startedAt)}</span><span>Done ~{clock(l.endsAt)}</span></span>
     </button>
@@ -69,13 +70,13 @@ export function MyLoads() {
   return (
     <Screen dark pb={140}>
       <h1 className="title56 light">My loads</h1>
-      <div className="px"><Btn kind="grey" icon="plus" full onClick={() => sheet('load')}>Start a load</Btn></div>
+      <div className="px"><Btn kind="grey" icon="plus" full onClick={() => { if (S.source === 'live') { UI.app.tab = 'room'; UI.app.stack = []; A.viewRoom(S.viewRoom); } else sheet('load'); }}>Choose a machine</Btn></div>
       {done.length ? (
         <>
           <p className="lbl">Done · how did it go?</p>
           <div className="px stack10">{done.map(l => {
             const m = byId(l.machineId); if (!m) return null;
-            return <button type="button" key={l.id} className="donecard" onClick={() => sheet('rate', { loadId: l.id })}><span className="thumb yellow">{m.num}</span><span className="rc-t"><b>{mName(m)} is done</b><em>Tap to rate it · helps the next person</em></span>{I('chevron-right', 18)}</button>;
+            return <button type="button" key={l.id} className="donecard" onClick={() => sheet('rate', { loadId: l.id })}><span className="thumb yellow">{m.num}</span><span className="rc-t"><b>{m.live ? `Timer finished · ${mName(m)}` : `${mName(m)} is done`}</b><em>{m.live ? 'Check the machine, then report how it went' : 'Tap to rate it · helps the next person'}</em></span>{I('chevron-right', 18)}</button>;
           })}</div>
         </>
       ) : null}

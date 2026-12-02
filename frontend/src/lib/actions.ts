@@ -1,8 +1,9 @@
 // Everything a student or staff member can do. For machines from the API (m.live) the
 // student actions also go to the server through lib/live.ts; the staff site stays local.
-import { S, UI, emit, now, toast } from '../store';
+import { S, UI, emit, now, toast, back, go } from '../store';
 import { BASE_MIN, BROKEN, emptyRows } from '../data/sample';
 import { byId, lower, mName, room, shortSetting } from './machines';
+import { API_BASE } from './transport';
 import { live } from './live';
 import type { AdminReport, Kind, Load, Machine, MachineReport, Rating, Setting, Status } from '../types';
 
@@ -16,17 +17,15 @@ export function viewRoom(id: string) { S.viewRoom = id; UI.sheet = null; UI.app.
 export function togglePref(k: 'cycleDone' | 'fixed') { S.prefs[k] = !S.prefs[k]; live.saveDevice(); emit(); }
 
 // ---------- timers ----------
-export async function startLoad(m: Machine, setting: Setting) {
+export async function startLoad(m: Machine, setting: Setting, durationMinutes?: number) {
+  if (S.loads.some(l => l.machineId === m.id && !l.done)) { toast('A timer is already running for this machine.'); return; }
+  if (m.live && (!Number.isInteger(durationMinutes) || durationMinutes! < 1 || durationMinutes! > 180)) { toast('Enter a timer duration from 1 to 180 minutes.'); return; }
   let id = 'L' + now(), t = now();
   let endsAt = t + (BASE_MIN[m.kind] + (m.kind === 'dryer' ? setting.extra : setting.extra * 6)) * M;
-  if (m.live) {
-    const res = await live.startLoad(m, setting);
-    if (typeof res === 'string') { toast(res); return; }
-    id = res.id; t = Date.parse(res.startedAt) || t; endsAt = Date.parse(res.endsAt) || endsAt;
-  }
-  const load: Load = { id, machineId: m.id, kind: m.kind, setting: { ...setting }, startedAt: t, endsAt, done: false, ping: S.prefs.cycleDone };
+  if (m.live) { id = crypto.randomUUID(); endsAt = t + durationMinutes! * M; }
+  const load: Load = { id, machineId: m.id, kind: m.kind, setting: { ...setting }, startedAt: t, endsAt, done: false, ping: S.prefs.cycleDone, ...(m.live ? { scope: API_BASE } : {}) };
   S.loads.unshift(load);
-  Object.assign(m, { status: 'inuse', mine: load.id, startedAt: t, endsAt, updatedAt: t });
+  Object.assign(m, { ...(m.live ? {} : { status: 'inuse' }), mine: load.id, startedAt: t, endsAt, updatedAt: t });
   if (S.load) S.lastLoad = { ...S.load };
   const timer = { screen: 'timer' as const, loadId: load.id, k: Date.now() };
   // On the QR website the timer opens on top of the machine page, so Back returns to it.
@@ -36,16 +35,17 @@ export async function startLoad(m: Machine, setting: Setting) {
   toast(`Timer started on ${mName(m)}`);
 }
 export function addTime(load: Load, min = 9) {
+  if (!Number.isInteger(min) || min < 1 || min > 30 || load.endsAt + min * M - load.startedAt > 240 * M) { toast('Timer limit is 240 minutes.'); return; }
   load.endsAt += min * M; load.setting.extra = (load.setting.extra || 0) + min;
   const m = byId(load.machineId); if (m && m.mine === load.id) m.endsAt = load.endsAt;
-  if (m?.live) live.updateLoad(load.id, { addMin: min }).then(err => { if (err) toast(err); });
+
   toast(`Added ${min} min · done at ${new Date(load.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
 }
 export function togglePing(load: Load) { load.ping = !load.ping; emit(); }
 export function cancelLoad(load: Load) {
   S.loads = S.loads.filter(l => l !== load);
-  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { status: 'free', mine: null, endsAt: null, updatedAt: now() });
-  if (m?.live) live.updateLoad(load.id, { cancel: true }).then(err => { if (err) toast(err); });
+  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: 'free' }), mine: null, endsAt: null, updatedAt: now() });
+
   UI.sheet = null;
   if (UI.surface === 'web') UI.web.stack = UI.web.stack.filter(s => s.loadId !== load.id);
   else { UI.app.tab = 'loads'; UI.app.stack = []; }
@@ -53,11 +53,20 @@ export function cancelLoad(load: Load) {
 }
 export function finishLoad(load: Load) {
   load.done = true; load.doneAt = now(); load.endsAt = Math.min(load.endsAt, now());
-  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { status: 'free', mine: null, endsAt: null, updatedAt: now() });
+  const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: 'free' }), mine: null, endsAt: null, updatedAt: now() });
   // The QR website has no lock screen: say it on the page instead.
-  if (load.ping) { if (UI.surface === 'web') toast(`${m ? mName(m) : 'Your load'} is done`); else UI.lock = { loadId: load.id }; }
+  if (load.ping) { if (m?.live) toast(`Your timer for ${mName(m)} has finished. Check the machine.`); else if (UI.surface === 'web') toast(`${m ? mName(m) : 'Your load'} is done`); else UI.lock = { loadId: load.id }; }
 }
 export function finishAll() { const run = S.loads.filter(l => !l.done); if (!run.length) { toast('No timers running. Start one first.'); return; } run.forEach(finishLoad); emit(); }
+
+export function dismissTimer(load: Load, report = false) {
+  S.loads = S.loads.filter(l => l.id !== load.id); UI.sheet = null;
+  if (report) go('report', { id:load.machineId }); else emit();
+}
+export function chooseSuggestedSetting(m: Machine, setting: Setting) {
+  if (m.live) { S.preset = { ...(S.preset || {}), [m.id]:setting }; back(); back(); }
+  else startLoad(m, setting);
+}
 
 // ---------- reports ----------
 function addIssue(m: Machine, text: string) {

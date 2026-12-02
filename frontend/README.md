@@ -29,7 +29,7 @@ Connected rooms are demo inventory, not verified UCLA facilities.
 - Machine detail and recent report history.
 - Problem reports accept multiple symptoms in one submission; worked-fine accepts one setting.
 - Server-computed status; unknown stays unknown. Condition is separate from
-  availability, which is not connected.
+  availability, which needs a verified WASH room code and machine mapping.
 - Device UUID and backend rate-limit/error messages.
 - Owner-only undo, including after reload; server enforces ownership.
 - QR/deep links such as /m/rw15 and /m/rd15?r=1. Add ?solo for the frameless view.
@@ -38,12 +38,13 @@ No free-text report notes are sent. Settings on successful reports use the
 backend's exact choice lists, including washer normal and dryer low_heat, etc.
 All selected symptoms appear in report history. Raw device IDs and hashes are not displayed.
 
-## Preview features
+## Additional features
 
-Timers, live free/in-use status, AI, notifications and staff actions are not
-implemented by the reporting backend. AI/start controls are disabled or labeled
-as previews in live machine pages. The Admin view remains a clearly labeled
-local design preview. Home/preferences are stored in this browser, not on a server.
+Personal timers run in this browser and survive reload. Clothing suggestions use
+Amazon Bedrock through a separate feature Lambda. WASH availability has a read-only
+adapter but stays unknown until a verified room code and machine mapping are added.
+Push notifications and staff actions remain future work; Admin is a local preview.
+See [live-features.md](../docs/live-features.md) for usage, limits, and deployment.
 The original sample mode remains available for design review without an API URL.
 
 ## Code

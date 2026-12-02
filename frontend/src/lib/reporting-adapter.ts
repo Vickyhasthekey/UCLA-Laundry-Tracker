@@ -1,5 +1,5 @@
 // Translate Grace's reporting MVP into A's existing view models, preserving her UI.
-import { API_BASE, ApiError } from './transport';
+import { API_BASE, ApiError, call } from './transport';
 import type { ApiLoad, ClothesTips, DeviceSettings, LoadProfile, LoadsResponse, MachineDetail, MachineStatus, MachineSummary, Recommendations, ReportReason, RoomDetail, RoomSummary, Setting } from './api';
 import { reporting, submission, describeReport, type Machine, type Report, type Submission } from './reporting-api';
 
@@ -63,7 +63,7 @@ export const reportingAdapter = {
   confirm: (_id: string, _body: { kind: 'same_here' | 'still_broken' | 'works_now'; reportId: string | null }) => unavailable<{ status: MachineStatus }>(),
   outcome: (_id: string, _body: unknown) => unavailable<{ ok: true }>(),
   recommendations: (_body: { roomId: string; load: LoadProfile }) => unavailable<Recommendations>(),
-  clothesTips: (_body: unknown) => unavailable<ClothesTips>(),
+  clothesTips: (body: unknown) => call<ClothesTips>('POST', '/clothes-tips', body),
   startLoad: (_body: unknown) => unavailable<ApiLoad>(),
   updateLoad: (_id: string, _body: unknown) => unavailable<ApiLoad>(),
   loads: () => unavailable<LoadsResponse>(),

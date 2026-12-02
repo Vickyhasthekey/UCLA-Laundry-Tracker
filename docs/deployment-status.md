@@ -1,5 +1,7 @@
 # Verified Member C deployment
 
+Update December 1 (evening): text-based Bedrock clothing suggestions and browser-local personal timers are deployed to the reporting website. WASH availability has an adapter but still needs a verified room code and machine mapping. See [live feature details](live-features.md).
+
 Update December 1: the teammate white-cards React frontend is connected and
 published to the reporting candidate. See [frontend integration](frontend-integration.md).
 

@@ -31,8 +31,10 @@ row only for reports created by this browser. Ownership survives reload and is
 also enforced by the server. Student-reported working is distinct from free;
 unknown stays unknown, and live availability is not inferred.
 
-No free-text notes are submitted. AI/start controls are labeled or disabled as
-previews, and Admin remains explicitly local-only. Unsupported v2 endpoints are
+No free-text report notes are submitted. AI clothing descriptions go to the
+separate Bedrock endpoint; personal timers are stored in the browser. WASH
+availability is separate from health and awaits a verified room mapping.
+See [live-features.md](live-features.md). Admin remains explicitly local-only. Unsupported v2 endpoints are
 not called as if they exist. Backend failures produce errors and retry rather
 than silently substituting sample machines. The sample design prototype remains
 available locally when no API URL is set.
@@ -44,7 +46,8 @@ page after reload. A regression test covers that behavior.
 
 ## Verification
 
-- npm test: 12 tests passed.
+- npm test: 17 tests passed.
+- Feature backend: 10 tests passed; separate from the reporting backend.
 - Patched backend: TypeScript check and all 100 tests passed.
 - npm run build: TypeScript and Vite production build passed.
 - npm run lint: passed without warnings.
@@ -85,5 +88,6 @@ test harness when needed. Avoid the legacy infra/deploy.py for this environment.
 - Review this integration on Vicky before merging.
 - Collect verified UCLA room/machine inventory; the current four machines are demo data.
 - Decide whether to change weighted status scoring to strict latest-report-wins.
-- WASH live availability, AI photo guidance, timers, push alerts and staff backend
-  remain separate future work. No claim is made that these features are connected.
+- WASH live data awaits a verified UCLA site code and machine mapping.
+- AI photo guidance, push alerts and staff backend remain future work.
+- Text-based AI and browser-local timers are now connected; see live-features.md.

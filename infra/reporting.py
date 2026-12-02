@@ -60,6 +60,29 @@ def template_for(artifact):
               ('UndoReport', 'DELETE', '/reports/{id}')]
     backend['Events'] = {name: {'Type': 'HttpApi', 'Properties': {'ApiId': {'Ref': 'Api'}, 'Path': path, 'Method': method}}
                          for name, method, path in routes}
+    # Optional features are isolated from the pinned reporting backend.
+    template['Resources']['Features'] = {
+        'Type': 'AWS::Serverless::Function',
+        'Properties': {
+            'Runtime': 'nodejs22.x', 'Handler': 'index.handler',
+            'CodeUri': str(ROOT / 'infra/features/build'), 'Timeout': 25, 'MemorySize': 256,
+            'Environment': {'Variables': {
+                'MACHINES_TABLE': {'Ref': 'Machines'}, 'RATE_LIMIT_TABLE': {'Ref': 'RateLimits'},
+                'DEVICE_HASH_SECRET_ARN': {'Ref': 'DeviceHashSecret'}}},
+            'Policies': [{'Statement': [
+                {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource':
+                 {'Fn::Sub': '${Machines.Arn}/index/ByCode'}},
+                {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem'],
+                 'Resource': {'Fn::GetAtt': ['RateLimits', 'Arn']}},
+                {'Effect': 'Allow', 'Action': ['secretsmanager:GetSecretValue'], 'Resource': {'Ref': 'DeviceHashSecret'}},
+                {'Effect': 'Allow', 'Action': ['bedrock:InvokeModel'], 'Resource':
+                 {'Fn::Sub': 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0'}}]}],
+            'Events': {
+                'ClothesTips': {'Type': 'HttpApi', 'Properties': {'ApiId': {'Ref': 'Api'}, 'Path': '/clothes-tips', 'Method': 'POST'}},
+                'Availability': {'Type': 'HttpApi', 'Properties': {'ApiId': {'Ref': 'Api'}, 'Path': '/rooms/{roomId}/availability', 'Method': 'GET'}}}}}
+    template['Resources']['FeaturesLogs'] = {'Type': 'AWS::Logs::LogGroup', 'Properties': {
+        'LogGroupName': {'Fn::Sub': '/aws/lambda/${Features}'}, 'RetentionInDays': 7}}
+    template['Outputs']['FeaturesFunction'] = {'Value': {'Ref': 'Features'}}
     return template
 
 
@@ -97,6 +120,10 @@ def prepare():
     artifact = backend / 'build/lambda'
     if not (artifact / 'index.js').is_file():
         raise ValueError('Missing packaged Lambda handler')
+    features = ROOT / 'infra/features'
+    run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=features)
+    run(['npm', 'test'], cwd=features)
+    run(['npm', 'run', 'build'], cwd=features)
     generated = ARTIFACTS / 'reporting-template.json'
     generated.write_text(json.dumps(template_for(artifact), indent=2) + '\n')
     run(['sam', 'validate', '--lint', '-t', str(generated), '--region', REGION])

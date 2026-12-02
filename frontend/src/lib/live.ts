@@ -6,6 +6,8 @@ import { BROKEN, HEAT_ORDER, emptyRows, seed } from '../data/sample';
 import { api, apiEnabled, ApiError, REASON_TEXT, reasonFor, type ApiLoad, type LoadProfile, type MachineDetail, type MachineStatus, type MachineSummary, type MapSpot, type RecentReport } from './api';
 import { shortSetting } from './machines';
 import type { Kind, LoadPrefs, Machine, MachineReport, Setting, Status, UIState } from '../types';
+import { fetchAvailability } from './availability';
+import { API_BASE } from './transport';
 import { isOwnReport } from './reporting-adapter';
 
 const STATUS: Record<MachineStatus, Status> = { working: 'working', unknown: 'unknown', caution: 'caution', unconfirmed: 'unconfirmed', under_review: 'review', out_of_order: 'out' };
@@ -21,7 +23,7 @@ const spotText = (sp: MapSpot | null) => sp ? (sp.side === 'block' ? 'Corner sta
 
 /** Keep the student's own running timer, which this browser knows about. */
 function keepMine(m: Machine, prev?: Machine) {
-  if (prev?.mine && S.loads.some(l => l.id === prev.mine && !l.done)) Object.assign(m, { status: 'inuse', mine: prev.mine, endsAt: prev.endsAt, startedAt: prev.startedAt });
+  if (prev?.mine && S.loads.some(l => l.id === prev.mine && !l.done)) Object.assign(m, { mine: prev.mine, endsAt: prev.endsAt, startedAt: prev.startedAt });
 }
 
 function fromSummary(a: MachineSummary, roomId: string, prev?: Machine): Machine {
@@ -33,7 +35,7 @@ function fromSummary(a: MachineSummary, roomId: string, prev?: Machine): Machine
     rows: prev?.rows || emptyRows(a.type), reports: prev?.reports || [], history: prev?.history, detailed: prev?.detailed,
     issue: a.topReason ? { text: REASON_TEXT[a.topReason], count: Math.max(1, a.openReports), since: prev?.issue?.since ?? now() } : null,
     note: prev?.note || '', loads2w: prev?.loads2w ?? 0, updatedAt: prev?.updatedAt ?? now(), openReportId: prev?.openReportId,
-    backendReason: prev?.backendReason,
+    backendReason: prev?.backendReason, availability: prev?.availability, availabilityAt: prev?.availabilityAt, availabilityState: prev?.availabilityState,
     sameMine: prev?.sameMine,
   };
   keepMine(m, prev);
@@ -51,7 +53,8 @@ function toReport(r: RecentReport, kind: Kind): MachineReport {
 
 function applyDetail(m: Machine, d: MachineDetail) {
   m.backendReason = d.backendReason;
-  if (!(m.mine && m.status === 'inuse')) Object.assign(m, statusOf(d.status, d.inUseUntil));
+  const status = statusOf(d.status, d.inUseUntil);
+  m.status = status.status; if (!m.mine) m.endsAt = status.endsAt;
   m.loc = d.location || m.loc; m.stack = d.stackLabel || null; m.note = d.staffNote || '';
   m.rows = HEAT_ORDER[m.kind].map(heat => {
     const st = d.settings.find(x => x.setting === heat);
@@ -85,10 +88,26 @@ export async function syncLive() {
     S.source = 'live';
     if (!S.liveRooms.some(r => r.id === S.viewRoom) && S.liveRooms[0]) S.viewRoom = S.liveRooms[0].id;
     if (!S.liveRooms.some(r => r.id === UI.web.room) && S.liveRooms[0]) UI.web.room = S.liveRooms[0].id;
-    S.load = null; S.loads = [];
+    S.load = null; S.clock = 0;
+    S.loads = S.loads.filter(load => load.scope === API_BASE && S.machines.some(m => m.id === load.machineId) && Number.isFinite(load.endsAt) && Number.isFinite(load.startedAt));
+    for (const m of S.machines) { const load = S.loads.find(l => l.machineId === m.id && !l.done); if (load) Object.assign(m, { mine: load.id, endsAt: load.endsAt, startedAt: load.startedAt }); }
     setLive('ok');
   } catch (e) {
     setLive('error', message(e));
+  }
+  emit();
+}
+
+/** WASH availability is independent of student-reported machine health. */
+export async function refreshAvailability(roomId: string) {
+  try {
+    const result = await fetchAvailability(roomId);
+    for (const m of S.machines.filter(m => m.room === roomId)) {
+      m.availability = result.state === 'connected' ? result.machines[m.id] || 'unknown' : 'unknown';
+      m.availabilityAt = result.fetchedAt; m.availabilityState = result.state;
+    }
+  } catch {
+    for (const m of S.machines.filter(m => m.room === roomId)) { m.availability = 'unknown'; m.availabilityAt = null; m.availabilityState = 'unavailable'; }
   }
   emit();
 }
@@ -100,7 +119,7 @@ export async function refreshRoom(roomId: string) {
     const d = await api.room(roomId);
     const prev = new Map(S.machines.filter(m => m.room === roomId).map(m => [m.id, m]));
     S.machines = [...S.machines.filter(m => m.room !== roomId), ...d.machines.map(a => fromSummary(a, roomId, prev.get(a.id)))];
-    emit();
+    await refreshAvailability(roomId); emit();
   } catch (error) { UI.live.error = 'Could not refresh room: ' + message(error); emit(); }
 }
 

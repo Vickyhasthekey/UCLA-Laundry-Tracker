@@ -6,14 +6,15 @@ import { FloorMap } from '../components/FloorMap';
 import { HandNote, History, WhatWorked } from '../components/MachineInfo';
 import { EXTRAS, HEATS } from '../data/sample';
 import { ago, bestRow, byId, canStart, handParts, mName, room, sentence, shortSetting } from '../lib/machines';
-import { refreshMachine, live as liveApi } from '../lib/live';
+import { refreshAvailability, refreshMachine, live as liveApi } from '../lib/live';
+import { availabilityText } from '../lib/availability';
 import * as A from '../lib/actions';
 import { Screen } from './Screen';
 import { RateTray } from './RateTray';
 import type { Kind, Machine, MachineReport, Setting } from '../types';
 
 const ANG = [-135, -45, 135, 45];
-function Dial({ kind, set, onSet, onStart, disabled }: { kind: Kind; set: Setting; onSet: (s: Setting) => void; onStart: () => void; disabled?: boolean }) {
+function Dial({ kind, set, onSet, onStart, disabled, personal }: { kind: Kind; set: Setting; onSet: (s: Setting) => void; onStart: () => void; disabled?: boolean; personal?: boolean }) {
   const opts = HEATS[kind], idx = Math.max(0, opts.findIndex(o => o[0] === set.heat)), a = ANG[idx];
   const ref = useRef<SVGSVGElement>(null), drag = useRef(false);
   const pick = (e: PointerEvent) => {
@@ -37,11 +38,11 @@ function Dial({ kind, set, onSet, onStart, disabled }: { kind: Kind; set: Settin
           <path d={`M${x1} ${y1} A92 92 0 0 1 ${x2} ${y2}`} stroke="#111" strokeWidth="16" fill="none" />{ticks}
           <circle cx={kx} cy={ky} r="10" style={{ fill: 'var(--yellow)' }} stroke="#111" strokeWidth="2.5" />
         </svg>
-        <button type="button" className="dial-start" onClick={onStart} disabled={disabled}><b>{disabled ? 'Preview' : 'Start'}</b><span>{shortSetting(kind, set)}</span></button>
+        <button type="button" className="dial-start" onClick={onStart} disabled={disabled}><b>{disabled ? 'Preview' : personal ? 'Start timer' : 'Start'}</b><span>{shortSetting(kind, set)}</span></button>
         {opts.map(([k, l], i) => <button type="button" key={k} className={'dial-opt p' + i + (set.heat === k ? ' sel' : '')} aria-pressed={set.heat === k ? 'true' : 'false'} onClick={() => onSet({ ...set, heat: k })}>{l}</button>)}
       </div>
       <div className="extras" role="group" aria-label={kind === 'dryer' ? 'Extra time' : 'Rinse'}>{EXTRAS[kind].map(([v, l]) => <Chip key={v} sel={set.extra === v} onClick={() => onSet({ ...set, extra: v })}>{l}</Chip>)}</div>
-      <p className="hint-c">{disabled ? 'Setting preview only. Timers are not connected yet.' : 'Turn the dial or tap a setting, then tap Start'}</p>
+      <p className="hint-c">{personal ? 'Start the machine yourself, then tap Start timer. This does not operate the machine.' : 'Turn the dial or tap a setting, then tap Start'}</p>
     </div>
   );
 }
@@ -68,29 +69,31 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   const m = byId(id);
   const best = m ? bestRow(m) : { heat: 'medium' as const, extra: 0, n: 0, d: 0 };
   const [set, setSet] = useState<Setting>(() => (S.preset && S.preset[id]) || { heat: best.heat, extra: best.extra });
+  const [minutes, setMinutes] = useState('30');
   const mapRef = useRef<HTMLElement>(null);
   const live = !!m?.live;
   // Runs again when API data replaces the sample machine (e.g. a QR link opened before it loaded).
-  useEffect(() => { if (live) refreshMachine(id); }, [id, live]);
+  useEffect(() => { if (!live) return; refreshMachine(id); const roomId = byId(id)?.room; if (!roomId) return; refreshAvailability(roomId); const t = setInterval(() => refreshAvailability(roomId), 60e3); return () => clearInterval(t); }, [id, live]);
   if (!m) return <Screen><div className="topbar"><IconBtn icon="chevron-left" label="Back" onClick={back} /></div><p className="px24">This machine isn’t here anymore.</p></Screen>;
   const [lead, rest] = sentence(m), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
   const doneLoad = S.loads.find(l => l.machineId === id && l.done);
   const [main, circ] = handParts(m.kind, best), total = m.rows.reduce((t, r) => t + r.d, 0);
   const notify = () => web ? sheet('getApp') : A.toggleWatch(m);
   const acts: ReactNode[] = [];
-  if (m.status === 'inuse' && m.mine) acts.push(<Btn key="timer" icon="timer" onClick={() => { if (web) { go('timer', { loadId: m.mine || undefined }); return; } UI.app.tab = 'loads'; UI.app.stack = [{ screen: 'timer', loadId: m.mine || undefined, k: Date.now() }]; emit(); }}>Open your timer</Btn>);
+  if (m.mine) acts.push(<Btn key="timer" icon="timer" onClick={() => { if (web) { go('timer', { loadId: m.mine || undefined }); return; } UI.app.tab = 'loads'; UI.app.stack = [{ screen: 'timer', loadId: m.mine || undefined, k: Date.now() }]; emit(); }}>Open your timer</Btn>);
   else if (m.status === 'inuse') {
     acts.push(<Btn key="notify" kind={watching ? 'black' : 'grey'} icon="bell" onClick={notify}>{watching ? 'We’ll ping you' : 'Notify me'}</Btn>);
     acts.push(<Btn key="find" icon="search" onClick={() => findFree(m)}>Find a free {m.kind}</Btn>);
   } else if (m.status === 'out') acts.push(<Btn key="notify" icon="bell" disabled={live} onClick={notify}>{live ? 'Alerts · coming later' : watching ? 'We’ll ping you when fixed' : 'Notify me when fixed'}</Btn>);
-  if (startable) acts.push(<Btn key="tips" kind="grey" icon="sparkles" disabled={live} onClick={() => go('helper', { id })}>{live ? 'AI tips · coming later' : 'Clothes tips (AI)'}</Btn>);
+  if (startable) acts.push(<Btn key="tips" kind="grey" icon="sparkles" onClick={() => go('helper', { id })}>Clothes tips (AI)</Btn>);
   acts.push(<Btn key="report" kind="grey" icon="flag" onClick={() => go('report', { id })}>Report</Btn>);
   const bestSec = (
     <section className="sec" key="best">
-      <div className="sec-head"><h3>{live ? 'Settings preview:' : 'Best setting:'}</h3><span className="sm muted">{live ? 'Not a recommendation' : `${total} reports`}</span></div>
+      <div className="sec-head"><h3>{live ? 'Choose a setting:' : 'Best setting:'}</h3><span className="sm muted">{live ? 'Not a recommendation' : `${total} reports`}</span></div>
       <p className="sm muted px8">{live ? 'Check the machine and clothing care labels' : 'Most loads'}</p>
-      <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Setting recommendations are not connected yet' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />
-      {startable ? <Dial kind={m.kind} set={set} onSet={setSet} disabled={live} onStart={() => { if (S.preset) delete S.preset[id]; A.startLoad(m, set); }} /> : null}
+      <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Use Clothes tips for AI guidance; check the care label first' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />
+      {startable && live ? <div className="px24 mt16"><label htmlFor="timer-duration"><b>Timer duration (minutes)</b></label><input id="timer-duration" type="number" min="1" max="180" step="1" value={minutes} onChange={e => setMinutes(e.target.value)} style={{ width: '100%', padding: 12, marginTop: 8, borderRadius: 12, border: '1px solid #aaa', font: 'inherit' }} /><p className="sm muted">Enter the total cycle time, including any extra minutes, shown on your machine. Saved in this browser.</p></div> : null}
+      {startable ? <Dial personal={live} kind={m.kind} set={set} onSet={setSet} onStart={() => { if (S.preset) delete S.preset[id]; A.startLoad(m, set, live ? Number(minutes) : undefined); }} /> : null}
       <WhatWorked m={m} />
     </section>
   );
@@ -110,7 +113,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={m} /></div>
       <div className="loc">{I('pin', 16)}<span>{m.loc}</span></div>
       <p className="status"><b>{lead}</b> {rest}</p>
-      {live ? <div className="px24"><button className="link" onClick={() => refreshMachine(id)}>Refresh reports</button>{UI.live.error ? <p role="alert">{UI.live.error}</p> : null}</div> : null}
+      {live ? <div className="px24"><button className="link" onClick={() => refreshMachine(id)}>Refresh reports</button><p className="sm"><b>WASH availability: {availabilityText(m.availability)}</b>{m.availabilityAt ? ` · checked ${new Date(m.availabilityAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : m.availabilityState === 'not_configured' ? ' · room code not added yet' : ' · could not retrieve live status'}</p>{m.mine ? <p className="sm">Your personal timer does not change this machine’s reported status.</p> : null}{UI.live.error ? <p role="alert">{UI.live.error}</p> : null}</div> : null}
       {!live && m.status === 'caution' ? <button type="button" className="caret" disabled={!!m.sameMine} onClick={() => A.sameHere(m)}><i />{m.sameMine ? 'Added your report. Thanks.' : 'Same here? Tap to add your report'}</button> : null}
       {m.status === 'unconfirmed' ? <div className="ask"><h3>Is it still broken?</h3><div className="row2"><Btn kind="grey" full onClick={() => A.confirmUnconf(m, true)}>Still broken</Btn><Btn full onClick={() => A.confirmUnconf(m, false)}>Works now</Btn></div></div> : null}
       <div className="actions">{acts}</div>

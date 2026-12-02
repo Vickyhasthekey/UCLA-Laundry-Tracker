@@ -14,10 +14,14 @@ const loadTitle = (L: LoadPrefs) => `${L.thick} ${L.fabric.toLowerCase()} · ${L
 
 function YourLoad() {
   const L = S.load;
+  if (S.source === 'live') {
+    const running = S.loads.filter(l => !l.done), first = running[0];
+    return <div className="px mb16"><div className="yourload" style={{ background: 'var(--blue, #add5f0)' }}><span className="tabmark" /><span className="yl-i">{I('timer',24)}</span><span className="yl-t"><b>Personal laundry timer</b><span>{first ? `${running.length} running · saved in this browser` : 'Choose a machine to start a timer'}</span></span><button type="button" className="yl-b" onClick={() => first ? go('timer',{loadId:first.id}) : toast('Choose a washer or dryer, enter its cycle time, then tap Start timer.')}>{first ? 'View timer' : 'How to start'}</button></div></div>;
+  }
   return (
     <div className="px mb16"><div className="yourload"><span className="tabmark" /><span className="yl-i">{I('shirt', 24)}</span>
       <span className="yl-t"><b>{L ? loadTitle(L) : 'Your load'}</b><span>{L ? L.need + (L.avoid ? ' · avoid shrinking' : '') : 'Not set yet'}</span></span>
-      <button type="button" className="yl-b" disabled={S.source === 'live'} onClick={() => sheet('load')}>{S.source === 'live' ? 'Coming later' : L ? 'Edit' : 'Tune'}</button>
+      <button type="button" className="yl-b" onClick={() => sheet('load')}>{L ? 'Edit' : 'Tune'}</button>
       {L ? <button type="button" className="yl-x" aria-label="Clear your load" onClick={() => { S.load = null; emit(); }}>{I('x', 16)}</button> : null}
     </div></div>
   );
@@ -42,7 +46,8 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
         <Chip dark sel={kind === 'washer'} count={S.source === 'live' ? cw.total + ' total' : cw.free + ' free'} onClick={() => { S.kindTab = 'washer'; emit(); }}>Washers</Chip>
         <Chip dark sel={kind === 'dryer'} count={S.source === 'live' ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
       </div>
-      <p className="sub px24">{c.working} of {c.total} {S.source === 'live' ? 'reported working · availability unknown' : 'working'}</p>
+      <p className="sub px24">{c.working} of {c.total} {S.source === 'live' ? 'reported working' : 'working'}</p>
+      {S.source === 'live' ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
       {ms.length ? <div className="grid px">{ms.map(m => <Tile key={m.id} m={m} onClick={() => open(m)} />)}</div>
         : <div className="px"><div className="empty dark">No {kind}s in this room yet.</div></div>}
     </>

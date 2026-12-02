@@ -80,7 +80,9 @@ Each machine has a short code (e.g. `rw15`) so a QR sticker can open its page di
 **Done when:** there's a public HTTPS URL and the deploy steps are repeatable.
 
 ### Later phases (not now)
-"Same here" votes on reports, flagging, admin (hide report, mark fixed, out of order), the "I started it" timer, push alerts, busy hours, and AI setting suggestions.
+"Same here" votes on reports, flagging, admin (hide report, mark fixed, out of order), push alerts, busy hours, and AI photo suggestions.
+
+The Vicky integration now includes browser-local personal timers and text-based AI suggestions through Bedrock. The WASH adapter needs a verified room code and machine mapping before live availability can be enabled. See [live feature details](docs/live-features.md).
 
 ## Order of work
 

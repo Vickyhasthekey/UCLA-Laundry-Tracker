@@ -13,7 +13,7 @@ export const room = (id: string): Room => allRooms().find(r => r.id === id) || a
 export const kindName = (k: Kind) => k === 'dryer' ? 'Dryer' : 'Washer';
 export const mName = (m: Machine) => m.label || `${kindName(m.kind)} ${m.num}`;
 export const isWorking = (m: Machine) => ['free', 'working', 'inuse'].includes(m.status);
-export const canStart = (m: Machine) => ['free', 'working', 'unknown', 'caution', 'review', 'unconfirmed'].includes(m.status);
+export const canStart = (m: Machine) => !m.mine && m.availability !== 'in_use' && m.availability !== 'out_of_service' && ['free', 'working', 'unknown', 'caution', 'review', 'unconfirmed'].includes(m.status);
 export const minsLeft = (ts: number | null | undefined) => Math.max(0, Math.ceil(((ts || 0) - now()) / M));
 export const lower = (s: string | null | undefined) => s ? s.charAt(0).toLowerCase() + s.slice(1) : '';
 
@@ -74,7 +74,7 @@ export function sentence(m: Machine): [string, string] {
   const i = m.issue;
   if (m.live) {
     const lead = m.status === 'working' ? 'Reported working.' : m.status === 'out' ? 'Problem reported.' : m.status === 'caution' ? 'Mixed reports.' : 'Unknown.';
-    return [lead, (m.backendReason || 'Open reports for the latest student experiences.') + ' Availability is not connected.'];
+    return [lead, (m.backendReason || 'Open reports for the latest student experiences.')];
   }
   switch (m.status) {
     case 'free':

@@ -78,7 +78,7 @@ function Guide({ sf }: { sf: 'app' | 'web' }) {
   return (
     <aside className="guide" aria-label="How to try it">
       <h2>{sf === 'web' ? 'QR website' : 'Try it'}</h2>
-      <ol>{(apiEnabled ? ['Choose your laundry room and set it as your home room.', 'Choose a washer or dryer to open its page, then tap Report.', 'Choose Had a problem and select all issues that apply, or choose Worked fine and one setting. Then tap Send report.', 'Your report is saved. To remove it, open the same machine and tap Undo report in Recent reports.', 'Timers, AI tips and the Admin view are previews; live availability is not connected.'] : GUIDE[sf]).map(g => <li key={g}>{g}</li>)}</ol>
+      <ol>{(apiEnabled ? ['Choose your laundry room and set it as your home room.', 'Choose a washer or dryer to open its page, then tap Report.', 'Choose Had a problem and select all issues that apply, or choose Worked fine and one setting. Then tap Send report.', 'Your report is saved. To remove it, open the same machine and tap Undo report in Recent reports.', 'For a personal timer, choose a machine, enter its cycle time and tap Start timer. Timers stay in this browser.', 'Clothes tips uses AI for general guidance. Follow care labels. WASH availability needs a verified room code; Admin is a local preview.'] : GUIDE[sf]).map(g => <li key={g}>{g}</li>)}</ol>
       <p className="note">{server}</p>
       {UI.live.state === 'ok' ? null : <p className="note">Hedrick Summit follows the wireframes; the other sample rooms are made up. Changes stay in this browser until you reset.</p>}
     </aside>

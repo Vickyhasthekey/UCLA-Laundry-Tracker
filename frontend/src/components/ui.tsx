@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { ICONS } from '../data/icons';
 import { now } from '../store';
+import { availabilityText } from '../lib/availability';
 import { clock, mName, tileCls, tileLabel } from '../lib/machines';
 import type { Machine } from '../types';
 
@@ -37,7 +38,7 @@ export function Tile({ m, onClick }: { m: Machine; onClick: () => void }) {
     <button type="button" className={'tile t-' + c + (m.mine ? ' mine' : '')} onClick={onClick} aria-label={`${mName(m)}, ${tileLabel(m)}`}>
       <span className="tab" />
       <span className="tile-head"><span className="kind">{m.kind === 'dryer' ? 'Dryer' : 'Washer'}</span><span className="badge">{I(TILE_ICON[c], 14)}</span></span>
-      <span className="num">{m.num}</span><span className="st">{tileLabel(m)}</span>
+      <span className="num">{m.num}</span><span className="st">{tileLabel(m)}{m.live ? <small style={{ display: 'block', marginTop: 4 }}>WASH: {availabilityText(m.availability)}</small> : null}</span>
     </button>
   );
 }

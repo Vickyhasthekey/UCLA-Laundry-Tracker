@@ -6,7 +6,7 @@ import { api } from './api';
 import { bestRow, mName, rowFor, rowSub } from './machines';
 import type { Heat, Machine, Setting } from '../types';
 
-export interface Tips { ai: boolean; set: Setting; why: string; faster: (Setting & { caveat: string }) | null; steps: string[]; hang: string | null }
+export interface Tips { ai: boolean; set: Setting; why: string; faster: (Setting & { caveat: string }) | null; steps: string[]; hang: string | null; airDry?: boolean }
 
 interface Sampler { json?: (p: string, o: object) => Promise<unknown>; (p: string, o: object): Promise<{ text: string }> }
 declare global { interface Window { claude?: { use: (name: string) => Sampler | Promise<Sampler> } } }
@@ -44,10 +44,9 @@ interface AiReply { heat?: string; extra?: number | string; why?: string; faster
 export async function tips(m: Machine, clothes: string[], text: string, avoid: boolean): Promise<Tips> {
   const rules = ruleTips(m, clothes, text, avoid);
   if (m.live) {
-    try {
-      const t = await api.clothesTips({ machineId: m.id, text, chips: clothes, avoidShrinking: avoid });
-      return { ai: true, set: { heat: t.setting, extra: t.extraMin || 0 }, why: t.why, faster: t.faster ? { heat: t.faster.setting, extra: t.faster.extraMin || 0, caveat: t.faster.note } : null, steps: t.beforeYouStart.slice(0, 3), hang: t.hangToDry };
-    } catch { return rules; }
+    const t = await api.clothesTips({ machineId: m.id, text, chips: clothes, avoidShrinking: avoid });
+    return { ai: true, set: { heat: t.setting, extra: t.extraMin || 0 }, why: t.why, faster: null, steps: t.beforeYouStart.slice(0, 3), hang: t.hangToDry, airDry: t.airDry };
+
   }
   try {
     const s = await sampler(); if (!s) return rules;

@@ -49,6 +49,9 @@ export interface Machine {
   issue: Issue | null;
   note: string;
   backendReason?: string;
+  availability?: import('./lib/availability').Availability;
+  availabilityAt?: string | null;
+  availabilityState?: import('./lib/availability').AvailabilityResult['state'];
   loads2w: number;
   updatedAt: number;
   endsAt: number | null;
@@ -81,6 +84,8 @@ export interface Load {
   done: boolean;
   doneAt?: number;
   ping: boolean;
+  /** API scope for a personal timer; never a physical-machine command. */
+  scope?: string;
 }
 
 export type AdminStatus = 'New' | 'Needs a check' | 'Sent to WASH' | 'Fixed';
