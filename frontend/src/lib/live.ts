@@ -123,7 +123,7 @@ async function attempt(fn: () => Promise<unknown>, after?: string): Promise<stri
 }
 
 export const live = {
-  submit: (m: Machine, outcome: 'worked_fine' | 'problem', value: string) => attempt(() => api.submit(m.id, m.kind, outcome, value), m.id),
+  submit: (m: Machine, outcome: 'worked_fine' | 'problem', value: string | string[]) => attempt(() => api.submit(m.id, m.kind, outcome, value), m.id),
   undo: (m: Machine, id: string) => attempt(() => api.undo(id), m.id),
   report: (m: Machine, problem: string, details: string, set: Setting) => attempt(() => api.report(m.id, {
     reason: reasonFor(problem), setting: set.heat, extraMin: m.kind === 'dryer' ? set.extra : null, details: details.trim().slice(0, 140) || null,

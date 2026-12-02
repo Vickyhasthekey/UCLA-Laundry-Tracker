@@ -4,6 +4,7 @@ uv run --with boto3 --with 'botocore[crt]' --with pyyaml infra/reporting.py --pr
 Add --deploy to deploy the isolated development stack (billable resources).
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -71,7 +72,11 @@ def prepare():
     commit = subprocess.check_output(['git', 'rev-parse', lock['commit'] + '^{commit}'], cwd=ROOT, text=True).strip()
     if commit != lock['commit']:
         raise ValueError('Backend source must be pinned to a full commit hash')
-    source = ARTIFACTS / commit
+    patch_path = (ROOT / lock['patch']).resolve() if lock.get('patch') else None
+    if patch_path and not patch_path.is_relative_to(ROOT / 'infra/backend-patches'):
+        raise ValueError('Backend patches must stay in infra/backend-patches')
+    patch_digest = hashlib.sha256(patch_path.read_bytes()).hexdigest() if patch_path else ''
+    source = ARTIFACTS / (commit + ('-' + patch_digest[:12] if patch_digest else ''))
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     if not source.exists():
         with tempfile.TemporaryDirectory(prefix='laundry-backend-') as temporary:
@@ -81,6 +86,8 @@ def prepare():
             destination.mkdir()
             with tarfile.open(archive) as package:
                 package.extractall(destination, filter='data')
+            if patch_path:
+                run(['patch', '-p1', '--batch', '--forward', '--input', str(patch_path)], cwd=destination)
             shutil.copytree(destination, source)
     backend = source / 'backend'
     run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=backend)
@@ -141,6 +148,9 @@ def deploy(source, generated, commit, profile, publish_test_page=False):
             'Paths': {'Quantity': 1, 'Items': ['/*']}, 'CallerReference': uuid.uuid4().hex})
     state = {key: value for key, value in outputs.items() if 'Secret' not in key}
     state.update(StackName=STACK, Region=REGION, BackendCommit=commit)
+    lock = json.loads(LOCK.read_text())
+    if lock.get('patch'):
+        state['BackendPatchSha256'] = hashlib.sha256((ROOT / lock['patch']).read_bytes()).hexdigest()
     (ROOT / 'infra/reporting-state.json').write_text(json.dumps(state, indent=2) + '\n')
     print('Reporting API:', outputs['ApiUrl'])
     print('Reporting test page:', outputs['WebsiteUrl'])

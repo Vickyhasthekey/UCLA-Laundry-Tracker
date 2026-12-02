@@ -8,7 +8,7 @@
 - API: https://o3vjp2ag51.execute-api.us-east-2.amazonaws.com
 - Stack: laundry-reporting-dev, us-east-2.
 - Frontend design: Member A's frontend-white-cards, commit bcb87c7f0ec44ad17cc6bda4bf9307b58c62f0d1.
-- Backend: Grace's pinned cccd2b70dd2d0d7ed656b0607253a85884b7d5f3.
+- Backend: Grace's pinned cccd2b70dd2d0d7ed656b0607253a85884b7d5f3 plus the tracked infra/backend-patches/multiple-symptoms.patch extension.
 
 Work is on Vicky; main and teammate branches were not merged or modified. The
 original laundry-dev demo remains separate. The old local frontend files were
@@ -21,7 +21,12 @@ phone/QR layout and setting dial are retained. frontend/src/styles.css is unchan
 from A's branch. The live API is adapted into those existing view models.
 
 The existing report layout now supports fixed-choice problem and worked-fine
-reports using Grace's exact lists. Undo appears in the existing recent-report
+reports using Grace's exact lists. Had a problem now uses independent checkboxes:
+select all applicable symptoms and send them together as one report. Worked fine
+still takes one setting. History shows every selected symptom, and Undo removes
+the entire report. Legacy single-symptom API submissions remain supported.
+The right-side guide explicitly says to choose a machine before tapping Report.
+Undo appears in the existing recent-report
 row only for reports created by this browser. Ownership survives reload and is
 also enforced by the server. Student-reported working is distinct from free;
 unknown stays unknown, and live availability is not inferred.
@@ -39,7 +44,8 @@ page after reload. A regression test covers that behavior.
 
 ## Verification
 
-- npm test: 11 tests passed.
+- npm test: 12 tests passed.
+- Patched backend: TypeScript check and all 100 tests passed.
 - npm run build: TypeScript and Vite production build passed.
 - npm run lint: passed without warnings.
 - Local proxy browser: problem and worked-fine submissions, status update,
@@ -50,6 +56,12 @@ page after reload. A regression test covers that behavior.
 - Hosted HTTPS browser at 390x844: no-heat report on rd15 persisted through
   reload, was visible independently, owner undo restored unknown; no horizontal
   page overflow. The original machine dial remained in the interface.
+- Hosted multi-selection: independent mouse/keyboard toggles, both symptoms saved
+  in one report, history retained after reload, and owner undo verified.
+- Worked fine remains single-select. Cooldown errors preserve selected issues.
+- Live API: empty/duplicate/wrong-machine symptom arrays rejected; two issues
+  persisted as one report; repeat blocked; owner undo removed the report.
+- Updated desktop guide verified on the hosted app.
 - Synthetic browser/API verification reports were soft-undone after testing.
 - The 22 live backend HTTP checks still pass with the React site hosted.
 

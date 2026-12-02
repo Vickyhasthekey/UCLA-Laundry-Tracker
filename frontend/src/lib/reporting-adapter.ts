@@ -47,7 +47,7 @@ export const reportingAdapter = {
     return { id, name: room ? `${room.hall} · ${room.name}` : id, hasMap: false, washers: counts('washer'), dryers: counts('dryer'), machines: result.machines.map(summary) };
   },
   machine: detail,
-  async submit(code: string, kind: Machine['type'], outcome: Submission['outcome'], value: string) {
+  async submit(code: string, kind: Machine['type'], outcome: Submission['outcome'], value: string | string[]) {
     const saved = await reporting.report(code, submission(outcome, value, kind)); remember(saved.report.id, true); return saved;
   },
   async report(code: string, body: { reason: ReportReason; setting: Setting | null; extraMin: number | null; details: string | null }) {

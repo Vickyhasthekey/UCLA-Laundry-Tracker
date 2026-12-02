@@ -2,5 +2,6 @@
   "branch": "grace/backend-reporting",
   "commit": "cccd2b70dd2d0d7ed656b0607253a85884b7d5f3",
   "runtime": "nodejs22.x",
-  "handler": "index.handler"
+  "handler": "index.handler",
+  "patch": "infra/backend-patches/multiple-symptoms.patch"
 }

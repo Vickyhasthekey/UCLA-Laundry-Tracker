@@ -1,0 +1,150 @@
+--- a/backend/src/db/dynamodb.ts
++++ b/backend/src/db/dynamodb.ts
+@@ -45,6 +45,7 @@
+     outcome: item.outcome,
+     setting: item.setting,
+     symptom: item.symptom,
++    symptoms: item.symptoms,
+     deviceHash: item.deviceHash,
+     createdAt: item.createdAt,
+     undoneAt: item.undoneAt,
+--- a/backend/src/db/reportTransaction.ts
++++ b/backend/src/db/reportTransaction.ts
+@@ -96,6 +96,7 @@
+                 outcome: report.outcome,
+                 setting: report.setting,
+                 symptom: report.symptom,
++                symptoms: report.symptoms,
+                 deviceHash: report.deviceHash,
+                 createdAt: report.createdAt,
+               },
+--- a/backend/src/lib/serializer.ts
++++ b/backend/src/lib/serializer.ts
+@@ -16,6 +16,7 @@
+     ...(report.symptom !== undefined
+       ? { symptom: report.symptom }
+       : {}),
++    ...(report.symptoms !== undefined ? { symptoms: [...report.symptoms] } : {}),
+     createdAt: report.createdAt,
+   };
+ }
+--- a/backend/src/lib/status.ts
++++ b/backend/src/lib/status.ts
+@@ -95,12 +95,10 @@
+     } else {
+       problemWeight += weight;
+ 
+-      if (report.symptom) {
+-        symptomWeights.set(
+-          report.symptom,
+-          (symptomWeights.get(report.symptom) ?? 0) +
+-            weight
+-        );
++      // One report contributes one evidence weight, regardless of selected symptom count.
++      const selected = report.symptoms?.length ? report.symptoms : report.symptom ? [report.symptom] : [];
++      for (const symptom of selected) {
++        symptomWeights.set(symptom, (symptomWeights.get(symptom) ?? 0) + weight / selected.length);
+       }
+     }
+   });
+--- a/backend/src/lib/validation.ts
++++ b/backend/src/lib/validation.ts
+@@ -10,6 +10,7 @@
+   | {
+       outcome: "problem";
+       symptom: string;
++      symptoms?: string[];
+     };
+ 
+ function invalid(message: string): never {
+@@ -38,6 +39,7 @@
+     "outcome",
+     "setting",
+     "symptom",
++    "symptoms",
+     "honeypot",
+   ]);
+ 
+@@ -55,7 +57,7 @@
+   }
+ 
+   if (input.outcome === "worked_fine") {
+-    if ("symptom" in input) {
++    if ("symptom" in input || "symptoms" in input) {
+       invalid("Successful reports cannot include symptoms");
+     }
+ 
+@@ -83,6 +85,16 @@
+     const symptoms: readonly string[] =
+       SYMPTOMS[machineType];
+ 
++    if ("symptoms" in input) {
++      const selected = input.symptoms;
++      if ("symptom" in input || !Array.isArray(selected) || selected.length === 0 || selected.length > symptoms.length ||
++          selected.some(value => typeof value !== "string" || !symptoms.includes(value)) ||
++          new Set(selected).size !== selected.length) {
++        invalid("Choose one or more distinct valid symptoms for this machine");
++      }
++      return { outcome: "problem", symptom: selected[0] as string, symptoms: selected as string[] };
++    }
++
+     if (
+       typeof input.symptom !== "string" ||
+       !symptoms.includes(input.symptom)
+--- a/backend/src/types.ts
++++ b/backend/src/types.ts
+@@ -32,6 +32,7 @@
+   outcome: ReportOutcome;
+   setting?: string;
+   symptom?: string;
++  symptoms?: string[];
+   createdAt: string;
+ }
+ 
+--- /dev/null
++++ b/backend/tests/multipleSymptoms.test.ts
+@@ -0,0 +1,44 @@
++import { beforeEach, describe, expect, it } from "vitest";
++import { validateReport } from "../src/lib/validation";
++import { toPublicReport } from "../src/lib/serializer";
++import { computeStatus } from "../src/lib/status";
++import { handleApi } from "../src/handlers/api";
++import { memoryStorage, machines, reports } from "../src/db/memory";
++import { MemoryRateLimiter } from "../src/lib/rateLimit";
++
++const original = structuredClone(machines);
++beforeEach(() => { machines.splice(0, machines.length, ...structuredClone(original)); reports.splice(0, reports.length); });
++describe("multiple symptoms in one report", () => {
++  it("validates choices and keeps a legacy primary symptom", () => {
++    expect(validateReport({outcome:"problem",symptoms:["wont_start","wont_drain"]},"washer"))
++      .toEqual({outcome:"problem",symptom:"wont_start",symptoms:["wont_start","wont_drain"]});
++  });
++  it.each([[],["bad"],["no_heat"],["wont_start","wont_start"],[3],"wont_start"].map(value => [value]))("rejects invalid symptom arrays %j", value => {
++    expect(() => validateReport({outcome:"problem",symptoms:value},"washer")).toThrow();
++  });
++  it("rejects ambiguous fields and symptoms on successful reports", () => {
++    expect(() => validateReport({outcome:"problem",symptom:"wont_start",symptoms:["wont_start"]},"washer")).toThrow();
++    expect(() => validateReport({outcome:"worked_fine",setting:"cold",symptoms:[]},"washer")).toThrow();
++  });
++  it("serializes every selected symptom without leaking identity", () => {
++    const report = {id:"multi",machineCode:"rw15",outcome:"problem" as const,symptom:"wont_start",symptoms:["wont_start","wont_drain"],deviceHash:"private",createdAt:new Date().toISOString()};
++    expect(toPublicReport(report).symptoms).toEqual(report.symptoms);
++    expect(toPublicReport(report)).not.toHaveProperty("deviceHash");
++    expect(computeStatus([report],Date.now()).status).toBe("broken");
++  });
++  it("creates one report, consumes one cooldown and supports one owner undo", async () => {
++    const limiter = new MemoryRateLimiter();
++    const deviceId = "11111111-1111-4111-8111-111111111111";
++    const invoke = (method:string,path:string,body?:unknown) => handleApi({method,path,body,deviceId,ip:"127.0.0.1"},"multi-test-secret",memoryStorage,limiter);
++    const result = await invoke("POST","/machines/rw15/reports",{outcome:"problem",symptoms:["wont_start","wont_drain"]});
++    expect(result.statusCode).toBe(201);
++    const saved = result.body as any;
++    expect(saved.report.symptoms).toEqual(["wont_start","wont_drain"]);
++    expect(reports).toHaveLength(1);
++    const detail = await invoke("GET","/machines/rw15");
++    expect((detail.body as any).recentReports[0].symptoms).toEqual(saved.report.symptoms);
++    expect((await invoke("POST","/machines/rw15/reports",{outcome:"problem",symptoms:["wont_start"]})).statusCode).toBe(429);
++    expect((await invoke("DELETE","/reports/"+saved.report.id)).statusCode).toBe(200);
++    expect((await invoke("GET","/machines/rw15")).body).toMatchObject({recentReports:[]});
++  });
++});

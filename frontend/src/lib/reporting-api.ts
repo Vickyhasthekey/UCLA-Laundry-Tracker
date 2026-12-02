@@ -5,9 +5,9 @@ export type Kind = 'washer' | 'dryer';
 export type Status = 'works' | 'caution' | 'broken' | 'unknown';
 export interface Room { roomId: string; hall: string; name: string }
 export interface Machine { code: string; roomId: string; label: string; type: Kind; status: Status; reason: string; lastReportAt: string | null }
-export interface Report { id: string; machineCode: string; outcome: 'worked_fine' | 'problem'; setting?: string; symptom?: string; createdAt: string }
+export interface Report { id: string; machineCode: string; outcome: 'worked_fine' | 'problem'; setting?: string; symptom?: string; symptoms?: string[]; createdAt: string }
 export interface Detail { machine: Machine; recentReports: Report[] }
-export interface Submission { outcome: 'worked_fine' | 'problem'; setting?: string; symptom?: string; honeypot?: string }
+export interface Submission { outcome: 'worked_fine' | 'problem'; setting?: string; symptom?: string; symptoms?: string[]; honeypot?: string }
 
 export const CHOICES = {
   washer: {
@@ -27,9 +27,11 @@ export const STATUS: Record<Status, { label: string; tone: string }> = {
   unknown: { label: 'Unknown', tone: 'unknown' },
 };
 
-export function submission(outcome: Submission['outcome'], value: string, kind: Kind): Submission {
-  if (!CHOICES[kind][outcome].some(([choice]) => choice === value)) throw new Error('Choose a valid option for this machine.');
-  return { outcome, [outcome === 'problem' ? 'symptom' : 'setting']: value, honeypot: '' };
+export function submission(outcome: Submission['outcome'], value: string | string[], kind: Kind): Submission {
+  const values = Array.isArray(value) ? value : [value];
+  if (!values.length || new Set(values).size !== values.length || !values.every(item => CHOICES[kind][outcome].some(([choice]) => choice === item))) throw new Error('Choose valid options for this machine.');
+  if (outcome === 'worked_fine' && (Array.isArray(value) || values.length !== 1)) throw new Error('Choose one setting.');
+  return { outcome, ...(outcome === 'problem' ? { symptoms: values } : { setting: values[0] }), honeypot: '' };
 }
 
 const enc = encodeURIComponent;
@@ -42,7 +44,7 @@ export const reporting = {
 };
 
 export function describeReport(report: Report): string {
-  const value = report.symptom || report.setting;
+  const values = report.symptoms?.length ? report.symptoms : [report.symptom || report.setting];
   const options = [...CHOICES.washer.problem, ...CHOICES.dryer.problem, ...CHOICES.washer.worked_fine, ...CHOICES.dryer.worked_fine];
-  return options.find(([key]) => key === value)?.[1] || (report.outcome === 'worked_fine' ? 'Worked fine' : 'Problem reported');
+  return values.map(value => options.find(([key]) => key === value)?.[1] || (report.outcome === 'worked_fine' ? 'Worked fine' : 'Problem reported')).join(' · ');
 }

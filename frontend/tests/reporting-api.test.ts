@@ -32,13 +32,24 @@ describe('reporting backend contract', () => {
     reply({ report: { id: 'r1' }, machine: { code: 'rd15' } }, 201);
     const { reporting, submission } = await import('../src/lib/reporting-api');
     await reporting.report('rd15', submission('problem', 'no_heat', 'dryer'));
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ outcome: 'problem', symptom: 'no_heat', honeypot: '' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ outcome: 'problem', symptoms: ['no_heat'], honeypot: '' });
   });
   it('validates machine-specific settings without silently translating unsupported choices', async () => {
     const { submission } = await import('../src/lib/reporting-api');
     expect(submission('worked_fine', 'cold', 'washer')).toEqual({ outcome: 'worked_fine', setting: 'cold', honeypot: '' });
     expect(() => submission('worked_fine', 'cold', 'dryer')).toThrow('valid option');
     expect(() => submission('problem', 'something_else', 'washer')).toThrow('valid option');
+  });
+  it('submits multiple problems as one report and rejects empty or duplicate selections', async () => {
+    reply({ report: { id: 'r1' }, machine: { code: 'rd15' } }, 201);
+    const { reporting, submission, describeReport } = await import('../src/lib/reporting-api');
+    await reporting.report('rd15', submission('problem', ['no_heat', 'clothes_still_wet'], 'dryer'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({outcome:'problem',symptoms:['no_heat','clothes_still_wet'],honeypot:''});
+    expect(() => submission('problem', [], 'dryer')).toThrow();
+    expect(() => submission('problem', ['no_heat','no_heat'], 'dryer')).toThrow();
+    expect(() => submission('worked_fine', ['cold','warm'], 'washer')).toThrow();
+    expect(describeReport({id:'r1',machineCode:'rd15',outcome:'problem',symptoms:['no_heat','clothes_still_wet'],createdAt:''})).toBe('No heat · Clothes still wet');
   });
   it('surfaces structured backend errors, including rate limits', async () => {
     reply({ error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Please wait 3 minutes before reporting this machine again' } }, 429);

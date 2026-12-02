@@ -12,6 +12,21 @@ larger v2 contract. The existing `laundry-dev` stack, website and demo API remai
 unchanged. The new stack is `laundry-reporting-dev`, in `us-east-2`.
 These environments do not share tables, secrets, or active reports.
 
+## Multiple-problem reports
+
+The Vicky branch applies `infra/backend-patches/multiple-symptoms.patch` on top
+of Grace's pinned commit. Builds use a separate commit-plus-patch-digest artifact
+directory, so the original source and Grace's branch remain unchanged.
+
+Problem requests accept `symptoms: ["no_heat", "clothes_still_wet"]`. Send a
+nonempty, duplicate-free list of allowed symptoms for that machine. Do not send
+both symptom and symptoms. Legacy single `symptom` requests still work. Worked-fine
+reports still require one setting and reject symptom fields. All selected problems
+are stored and returned together in one report and consume one submission limit.
+Status weighting counts the report once, sharing its symptom-reason weight across
+the selected issues. Undo removes the whole report. The patch digest is saved in
+ignored reporting-state.json for deployment provenance. No database key changes.
+
 ## Verified November 30, 2026 (Pacific time)
 
 - Reporting API: https://o3vjp2ag51.execute-api.us-east-2.amazonaws.com

@@ -27,7 +27,7 @@ Connected rooms are demo inventory, not verified UCLA facilities.
 
 - Room list and washer/dryer cards.
 - Machine detail and recent report history.
-- Problem or worked-fine reports with machine-specific fixed choices.
+- Problem reports accept multiple symptoms in one submission; worked-fine accepts one setting.
 - Server-computed status; unknown stays unknown. Condition is separate from
   availability, which is not connected.
 - Device UUID and backend rate-limit/error messages.
@@ -36,7 +36,7 @@ Connected rooms are demo inventory, not verified UCLA facilities.
 
 No free-text report notes are sent. Settings on successful reports use the
 backend's exact choice lists, including washer normal and dryer low_heat, etc.
-Raw device IDs and hashes are not displayed in report history.
+All selected symptoms appear in report history. Raw device IDs and hashes are not displayed.
 
 ## Preview features
 
@@ -66,7 +66,7 @@ npm run lint
 npm run build
 ```
 
-11 tests cover request formats, errors, identity, status semantics, room mapping
+12 tests cover request formats, errors, identity, status semantics, room mapping
 and the concurrent-room-refresh regression. Live browser verification is recorded
 in docs/frontend-integration.md.
 
