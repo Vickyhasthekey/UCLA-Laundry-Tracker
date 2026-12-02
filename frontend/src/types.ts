@@ -134,6 +134,7 @@ export interface State {
   preset?: Record<string, Setting>;
   myReports?: string[];
   lastClothes?: string[];
+  demoNotice?: boolean;
 }
 
 export type Surface = 'app' | 'web' | 'admin';

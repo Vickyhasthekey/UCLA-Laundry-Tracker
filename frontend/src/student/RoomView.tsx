@@ -131,18 +131,21 @@ export function RoomView({ mode }: { mode?: 'web' }) {
       <div className="rhead">
         <div className="rtop">
           {web ? <span className="rlabel">Laundry room</span> : <button type="button" className="rlabel" onClick={() => sheet('rooms')}>{isHome ? 'Home room' : 'Laundry room'}{I('chevron-down', 16)}</button>}
+          <div className="room-controls">
+          {R.hasMap && R.live ? <button type="button" className={'chip dark' + (S.demoNotice ? ' sel' : '')} aria-pressed={!!S.demoNotice} aria-controls="inventory-demo-notice" onClick={A.toggleDemoNotice}>Demo</button> : null}
           {R.hasMap ? (
             <div className="vtog" role="group" aria-label="View">
               <button type="button" className={view === 'grid' ? 'on' : ''} aria-pressed={view === 'grid' ? 'true' : 'false'} aria-label="Grid view" onClick={() => { S.view = 'grid'; emit(); }}>{I('dots', 20)}</button>
               <button type="button" className={view === 'map' ? 'on' : ''} aria-pressed={view === 'map' ? 'true' : 'false'} aria-label="Map view" onClick={() => { S.view = 'map'; emit(); }}>{I('map', 20)}</button>
             </div>) : null}
+          </div>
         </div>
         <h1 className="roomname">{R.name}</h1>
-        {R.live ? <div className="px24"><p className="sm">Demo inventory · reports are shared between browsers.</p><button className="link light" onClick={() => refreshRoom(rid)}>Refresh room</button>{live.error ? <p role="alert">{live.error}</p> : null}</div> : null}
+        {R.live ? <div className="px24"><p className="sm">Reports are shared between browsers.</p><button className="link light" onClick={() => refreshRoom(rid)}>Refresh room</button>{live.error ? <p role="alert">{live.error}</p> : null}</div> : null}
         {R.live && live.state === 'loading' ? <p className="sub live-note">Loading the latest reports…</p> : null}
         {!isHome ? <div className="sethome"><Btn kind="grey" icon="home" small onClick={() => { if (web) { S.webHome = rid; toast('Saved in this browser'); } else A.setHome(rid); }}>Set as home</Btn></div> : null}
       </div>
-      {R.hasMap && R.live ? <div className="map-demo-notice"><DemoNote dark>Demo layout and inventory. Reports are shared; AI tips and personal timers are connected.</DemoNote></div> : null}
+      {R.hasMap && R.live && S.demoNotice ? <div id="inventory-demo-notice" className="map-demo-notice" role="status"><DemoNote dark>Demo layout and inventory. Reports are shared; AI tips and personal timers are connected.</DemoNote></div> : null}
       <YourLoad rid={rid} />
       {S.load && view === 'grid' ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
       <div className="px mt16"><button type="button" className="linkrow dark" disabled={!!R.demo} onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button></div>
