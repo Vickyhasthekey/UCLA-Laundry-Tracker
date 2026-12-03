@@ -98,7 +98,7 @@ export async function syncLive() {
     }
     if (!S.liveRooms.some(r => r.id === S.viewRoom) && S.liveRooms[0]) S.viewRoom = S.liveRooms[0].id;
     if (!S.liveRooms.some(r => r.id === UI.web.room) && S.liveRooms[0]) UI.web.room = S.liveRooms[0].id;
-    S.load = null; S.clock = 0;
+    S.clock = 0; // Your load stays: it's this browser's own choice, not server data
     S.loads = S.loads.map(load => ({ ...load, machineId:canonicalCode(load.machineId) })).filter(load => load.scope === API_BASE && S.machines.some(m => m.id === load.machineId) && Number.isFinite(load.endsAt) && Number.isFinite(load.startedAt));
     for (const m of S.machines) { const load = S.loads.find(l => l.machineId === m.id && !l.done); if (load) Object.assign(m, { mine: load.id, endsAt: load.endsAt, startedAt: load.startedAt }); }
     setLive('ok');

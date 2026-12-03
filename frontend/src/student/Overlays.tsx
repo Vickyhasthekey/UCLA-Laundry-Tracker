@@ -15,7 +15,7 @@ const GROUPS: [string, keyof Omit<LoadPrefs, 'avoid'>, string[]][] = [
 ];
 function LoadSheet() {
   const [L, setL] = useState<LoadPrefs>(() => S.load ? { ...S.load } : { need: 'Wash + dry', thick: 'Mixed', fabric: 'Cotton', full: 'Half', colors: 'Mixed', avoid: false });
-  const show = () => { S.load = L; S.lastLoad = { ...L }; UI.sheet = null; if (UI.surface === 'app') { UI.app.tab = 'room'; UI.app.stack = []; } else UI.web.stack = []; emit(); };
+  const show = () => { S.load = L; S.lastLoad = { ...L }; S.view = 'grid'; UI.sheet = null; if (UI.surface === 'app') { UI.app.tab = 'room'; UI.app.stack = []; } else UI.web.stack = []; emit(); };
   return (
     <Sheet label="What’s in your load" onClose={closeSheet}>
       <h2 className="sh-title">What’s in your load?</h2>
@@ -131,7 +131,7 @@ export function Dock() {
     : <button type="button" key={k} className="dk" aria-label={label} onClick={() => setTab(k)}>{I(ic, 20)}{k === 'loads' && run ? <b className="badge-n">{run}</b> : null}</button>;
   return (
     <nav className="dock" aria-label="Tabs">
-      <button type="button" className="dk-plus" aria-label="Start a load" onClick={() => S.source === 'live' ? toast('Choose a machine, enter its cycle time, then tap Start timer.') : sheet('load')}>{I('plus', 24)}</button>
+      <button type="button" className="dk-plus" aria-label="Start a load" onClick={() => sheet('load')}>{I('plus', 24)}</button>
       {item('room', 'washer', 'Room')}{item('loads', 'timer', 'My loads')}{item('account', 'user', 'Account')}
     </nav>
   );
