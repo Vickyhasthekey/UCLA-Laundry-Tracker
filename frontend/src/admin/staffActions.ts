@@ -2,10 +2,11 @@
 // Each action calls the staff API, then re-reads the room and the inbox so every screen shows the
 // server's state. Returns an error message, or null when it worked.
 import { S, emit } from '../store';
+import * as Local from '../lib/actions';
 import { ApiError } from '../lib/transport';
 import { describeReport } from '../lib/reporting-api';
-import { refreshRoom } from '../lib/live';
-import { staff, type MachineEdit, type ReportAdminStatus, type StaffReport, type StaffStatus } from '../lib/staff';
+import { refreshRoom, syncLive } from '../lib/live';
+import { staff, type BulkEdit, type BulkResult, type MachineEdit, type ReportAdminStatus, type StaffReport, type StaffStatus } from '../lib/staff';
 import { FEED_DAYS, problemLabel, type Fact } from '../lib/insights';
 import type { AdminReport, AdminStatus, Kind, Machine, Status } from '../types';
 
@@ -76,3 +77,36 @@ export function newCode(roomId: string, num: number) {
 export const addMachine = (roomId: string, kind: Kind, num: number, loc: string) => run(() => staff.addMachine({
   roomId, code: newCode(roomId, num), type: kind, number: num, label: `${kind === 'dryer' ? 'Dryer' : 'Washer'} ${num}`, ...(loc ? { location: loc } : {}),
 }), [roomId]);
+
+// ---------- many at once ----------
+const BATCH = 100; // the API's limit per request
+/** Runs a bulk request in batches; returns "N updated" plus how many failed, or the error. */
+async function inBatches<T>(items: T[], fn: (part: T[]) => Promise<BulkResult>, rooms: string[], noun: [string, string]) {
+  let updated = 0, failed = 0;
+  try {
+    for (let i = 0; i < items.length; i += BATCH) { const r = await fn(items.slice(i, i + BATCH)); updated += r.updated; failed += r.failed; }
+  } catch (e) { return { error: message(e), updated, failed }; }
+  await Promise.all([...new Set(rooms)].map(r => refreshRoom(r)));
+  await loadInbox();
+  return { error: null, updated, failed, text: `${updated} ${updated === 1 ? noun[0] : noun[1]} updated${failed ? `, ${failed} couldn’t be changed` : ''}.` };
+}
+export const bulkEditMachines = (ms: Machine[], set: BulkEdit) =>
+  inBatches(ms.map(m => m.id), codes => staff.bulkMachines({ codes, set }), ms.map(m => m.room), ['machine', 'machines']);
+export const bulkFixMachines = (ms: Machine[]) =>
+  inBatches(ms.map(m => m.id), codes => staff.bulkMachines({ codes, fixed: true }), ms.map(m => m.room), ['machine', 'machines']);
+export const bulkSetReports = (rs: AdminReport[], status: AdminStatus) =>
+  inBatches(rs.map(r => r.id), ids => staff.bulkReports(ids, ADMIN_CODE[status]), [], ['report', 'reports']);
+
+/** Adds a room, reloads the room list and returns its id (or an error). */
+export async function addRoom(hall: string, name: string): Promise<{ roomId?: string; error?: string }> {
+  try {
+    const room = await staff.addRoom(hall.trim(), name.trim() && name.trim() !== 'Laundry Room' ? name.trim() : undefined);
+    await syncLive();
+    return { roomId: room.roomId };
+  } catch (e) { return { error: message(e) }; }
+}
+
+// Sample data (no API): the same bulk actions on this browser's copy.
+export function sampleBulkStatus(ms: Machine[], choice: Status, note: string) { for (const m of ms) Local.setMachineStatus(m, choice, note); emit(); }
+export function sampleBulkFixed(ms: Machine[]) { for (const m of ms) Local.markFixed(m); emit(); }
+export function sampleBulkReports(rs: AdminReport[], status: AdminStatus) { for (const r of rs) r.status = status; emit(); }

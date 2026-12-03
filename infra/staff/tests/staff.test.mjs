@@ -33,6 +33,7 @@ function fakeStore() {
   return {
     rooms, machines, reports, calls,
     async getRoom(id) { return copy(rooms.get(id) ?? null); },
+    async putRoom(item) { if (rooms.has(item.roomId)) return false; rooms.set(item.roomId, copy(item)); return true; },
     async listMachines(roomId) { return copy(machines.filter(m => m.roomId === roomId)); },
     async findMachine(code) { return copy(machines.find(m => m.code === code) ?? null); },
     async updateMachine(m, set) { const item = machines.find(x => x.machineId === m.machineId); if (!item) return null; Object.assign(item, set); return copy(item); },
@@ -309,4 +310,51 @@ test('report fix times use if_not_exists, and leaving Fixed removes them', async
   assert.match(sent[1].UpdateExpression, /REMOVE fixedAt/);
   assert.equal(sent[1].ExpressionAttributeValues[':at'], undefined);
   assert.match(sent[2].UpdateExpression, /fixedAt = if_not_exists\(fixedAt, :at\)/);
+});
+
+test('bulk machine edits apply the same fields to each machine and report failures one by one', async () => {
+  const { call, store } = setup();
+  const res = await call('POST /admin/machines/bulk', { body: { codes: ['hs-1', 'hs-2', 'hs-99'], set: { staffStatus: 'out_of_order', staffNote: 'Room closed', verified: true, cycleMinutes: 40 } } });
+  assert.equal(res.status, 200);
+  assert.deepEqual([res.body.updated, res.body.failed], [2, 1]);
+  assert.deepEqual(res.body.results.find(r => r.code === 'hs-99'), { code: 'hs-99', ok: false, error: 'Machine not found' });
+  for (const code of ['hs-1', 'hs-2']) {
+    const m = store.machines.find(x => x.code === code);
+    assert.deepEqual([m.staffStatus, m.staffNote, m.inventoryVerified, m.cycleMinutes], ['out_of_order', 'Room closed', true, 40]);
+  }
+  for (const body of [{ codes: [], set: { verified: true } }, { codes: ['hs-1', 'hs-1'], set: { verified: true } }, { codes: ['hs-1'], set: { number: 5 } },
+    { codes: ['hs-1'], set: { spot: null } }, { codes: ['hs-1'], fixed: true, set: { verified: true } }, { codes: Array.from({ length: 101 }, (_, i) => 'x-' + i), set: { verified: true } }]) {
+    assert.equal((await call('POST /admin/machines/bulk', { body })).status, 400, JSON.stringify(body).slice(0, 60));
+  }
+});
+
+test('bulk mark fixed clears each machine’s reports', async () => {
+  const { call, store } = setup();
+  const res = await call('POST /admin/machines/bulk', { body: { codes: ['hs-2', 'sp-1'], fixed: true } });
+  assert.deepEqual(res.body.results.map(r => [r.code, r.ok, r.cleared]), [['hs-2', true, 2], ['sp-1', true, 1]]);
+  assert.equal(store.machines.find(m => m.code === 'hs-2').staffStatus, null);
+  assert.equal(store.reports.find(r => r.reportId === 'r1').resolvedBy, 'staff');
+});
+
+test('bulk report status updates every report and records fix times', async () => {
+  const { call } = setup();
+  const res = await call('POST /admin/reports/bulk', { body: { ids: ['r1', 'r4', 'nope'], adminStatus: 'fixed' } });
+  assert.deepEqual([res.body.updated, res.body.failed], [2, 1]);
+  const reports = (await call('GET /admin/reports', { query: { days: '30' } })).body.reports;
+  assert.equal(reports.find(r => r.id === 'r1').adminStatus, 'fixed');
+  assert.ok(reports.find(r => r.id === 'r4').fixedAt);
+  assert.equal((await call('POST /admin/reports/bulk', { body: { ids: ['r1'], adminStatus: 'done' } })).status, 400);
+});
+
+test('staff add a room that the reporting API will list', async () => {
+  const { call, store } = setup();
+  const res = await call('POST /admin/rooms', { body: { hall: '  Sproul Landing ' } });
+  assert.equal(res.status, 201);
+  assert.deepEqual(res.body, { roomId: 'sproul-landing', hall: 'Sproul Landing', name: 'Laundry Room' });
+  assert.deepEqual(store.rooms.get('sproul-landing'), { roomId: 'sproul-landing', hall: 'Sproul Landing', name: 'Laundry Room', floorPlan: null, layoutVerified: false });
+  assert.equal((await call('POST /admin/rooms', { body: { hall: 'Sproul Landing' } })).status, 409);
+  assert.equal((await call('POST /admin/rooms', { body: { hall: 'Rieber', name: 'Basement' } })).body.roomId, 'rieber-basement');
+  assert.equal((await call('POST /admin/rooms', { body: { hall: '!!!' } })).status, 400);
+  assert.equal((await call('POST /admin/rooms', { body: { hall: 'X', floorPlan: {} } })).status, 400);
+  assert.equal((await call('POST /admin/rooms', { body: { hall: 'Y' }, auth: null })).status, 401);
 });

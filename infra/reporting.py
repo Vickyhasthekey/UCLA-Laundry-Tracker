@@ -96,7 +96,10 @@ STAFF_ROUTES = [('StaffConfig', 'GET', '/staff-config', False), ('RoomLayout', '
                 ('AdminReport', 'PATCH', '/admin/reports/{id}', True),
                 ('AdminMachine', 'PATCH', '/admin/machines/{code}', True),
                 ('AdminMachineFixed', 'POST', '/admin/machines/{code}/fixed', True),
-                ('AdminCreateMachine', 'POST', '/admin/machines', True)]
+                ('AdminCreateMachine', 'POST', '/admin/machines', True),
+                ('AdminBulkMachines', 'POST', '/admin/machines/bulk', True),
+                ('AdminBulkReports', 'POST', '/admin/reports/bulk', True),
+                ('AdminCreateRoom', 'POST', '/admin/rooms', True)]
 STAFF_LOCAL_URLS = ['http://localhost:5175/admin', 'http://localhost:5177/admin']
 
 
@@ -148,7 +151,7 @@ def add_staff(template):
                 'ROOMS_TABLE': {'Ref': 'Rooms'}, 'MACHINES_TABLE': {'Ref': 'Machines'}, 'REPORTS_TABLE': {'Ref': 'Reports'},
                 'STAFF_AUTH_DOMAIN': auth_domain, 'STAFF_CLIENT_ID': {'Ref': 'StaffUserPoolClient'}}},
             'Policies': [{'Statement': [
-                {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:UpdateItem'],
+                {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:UpdateItem', 'dynamodb:PutItem'],
                  'Resource': {'Fn::GetAtt': ['Rooms', 'Arn']}},
                 {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:UpdateItem', 'dynamodb:PutItem'],
                  'Resource': {'Fn::GetAtt': ['Machines', 'Arn']}},

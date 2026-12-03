@@ -23,6 +23,9 @@ export interface StaffReport {
   createdAt: string; undoneAt: string | null; resolvedBy: 'student' | 'staff' | null; adminStatus: ReportAdminStatus;
   fixedAt?: string | null;
 }
+/** Fields staff can set on many machines at once. */
+export type BulkEdit = Pick<MachineEdit, 'staffStatus' | 'staffNote' | 'verified' | 'cycleMinutes'>;
+export interface BulkResult { updated: number; failed: number; results: { ok: boolean; error?: string }[] }
 export type MachineEdit = Partial<Pick<LayoutMachine, 'type' | 'number' | 'label' | 'location' | 'stack' | 'spot' | 'washId' | 'cycleMinutes' | 'staffStatus' | 'staffNote' | 'verified'>>;
 
 /** Public: a room's inventory and floor plan. */
@@ -108,6 +111,9 @@ export const staff = {
   me: () => admin<{ email: string }>('GET', '/admin/me'),
   reports: (days = 14) => admin<{ reports: StaffReport[] }>('GET', `/admin/reports?days=${days}`),
   setReport: (id: string, adminStatus: ReportAdminStatus) => admin<StaffReport>('PATCH', `/admin/reports/${encodeURIComponent(id)}`, { adminStatus }),
+  bulkMachines: (body: { codes: string[]; set?: BulkEdit; fixed?: true }) => admin<BulkResult>('POST', '/admin/machines/bulk', body),
+  bulkReports: (ids: string[], adminStatus: ReportAdminStatus) => admin<BulkResult>('POST', '/admin/reports/bulk', { ids, adminStatus }),
+  addRoom: (hall: string, name?: string) => admin<{ roomId: string; hall: string; name: string }>('POST', '/admin/rooms', name ? { hall, name } : { hall }),
   editMachine: (code: string, edit: MachineEdit) => admin<LayoutMachine>('PATCH', `/admin/machines/${encodeURIComponent(code)}`, edit),
   markFixed: (code: string) => admin<{ machine: LayoutMachine; cleared: number }>('POST', `/admin/machines/${encodeURIComponent(code)}/fixed`),
   addMachine: (body: { roomId: string; code: string; type: Kind; number: number; label?: string; location?: string; stack?: string; spot?: Spot | null }) => admin<LayoutMachine>('POST', '/admin/machines', body),

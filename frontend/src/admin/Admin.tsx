@@ -29,6 +29,15 @@ const SPILL: Partial<Record<Status, string>> = { unknown: 'dash', free: 'green',
 const RPill = ({ s }: { s: AdminStatus }) => <span className={'pill ' + RP[s]}>{s}</span>;
 const MPill = ({ m }: { m: Machine }) => { const [c, l] = MP[m.status]; return <span className={'pill ' + c}>{l}</span>; };
 const Thumb = ({ m, big }: { m: Machine; big?: boolean }) => <span className={'mthumb t-' + tileCls(m) + (big ? ' big' : '')}>{m.num}</span>;
+/** Checkbox selection kept in UI state, so dialogs can clear it after a bulk change. */
+const pick = (key: 'msel' | 'rsel', id: string) => { const cur = UI.admin[key] || []; UI.admin[key] = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]; emit(); };
+const pickAll = (key: 'msel' | 'rsel', ids: string[], on: boolean) => { const cur = UI.admin[key] || []; UI.admin[key] = on ? [...new Set([...cur, ...ids])] : cur.filter(x => !ids.includes(x)); emit(); };
+const showBulk = (mode: 'status' | 'cycle' | 'fixed', ids: string[]) => { UI.modal = { type: 'bulk', mode, ids }; emit(); };
+const clearSel = (key: 'msel' | 'rsel') => { UI.admin[key] = []; emit(); };
+function SelectAll({ ids, sel, k, noun }: { ids: string[]; sel: string[]; k: 'msel' | 'rsel'; noun: string }) {
+  const on = ids.length > 0 && ids.every(id => sel.includes(id)), some = !on && ids.some(id => sel.includes(id));
+  return <input type="checkbox" className="selbox" aria-label={`Select all ${ids.length} ${noun} in this view`} checked={on} ref={el => { if (el) el.indeterminate = some; }} onChange={() => pickAll(k, ids, !on)} />;
+}
 const editModal = (id: string) => { UI.modal = { type: 'edit', id }; emit(); };
 const nav = (page: AdminPage, extra: Partial<typeof UI.admin> = {}) => { Object.assign(UI.admin, { page }, extra); UI.modal = null; emit(); };
 /** Staff edit one of four statuses; in use counts as working, unconfirmed as under review. */
@@ -99,8 +108,21 @@ function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promis
   const tab = UI.admin.tab, rid = UI.admin.inboxRoom || 'all';
   const all = S.adminReports.filter(r => rid === 'all' || byId(r.machineId)?.room === rid), list = inboxList();
   const openFor = (id: string) => S.adminReports.filter(x => x.machineId === id && OPEN.includes(x.status)).length;
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), [working, setWorking] = useState(false);
   const reload = async () => { if (!refresh) return; setBusy(true); await refresh(); setBusy(false); };
+  const sel = (UI.admin.rsel || []).filter(id => S.adminReports.some(r => r.id === id)), chosen = S.adminReports.filter(r => sel.includes(r.id));
+  const shown = list.filter(r => byId(r.machineId)).map(r => r.id);
+  const bulk = async (status: AdminStatus) => {
+    if (!LIVE) { L.sampleBulkReports(chosen, status); toast(`${chosen.length} reports moved to ${status}.`); clearSel('rsel'); return; }
+    setWorking(true); const res = await L.bulkSetReports(chosen, status); setWorking(false);
+    toast(res.error || res.text || ''); if (!res.error) clearSel('rsel');
+  };
+  const fixAll = async () => {
+    const ms = [...new Set(chosen.map(r => r.machineId))].map(id => byId(id)).filter((m): m is Machine => !!m);
+    if (!LIVE) { L.sampleBulkFixed(ms); toast(`${ms.length} machines marked fixed.`); clearSel('rsel'); return; }
+    setWorking(true); const res = await L.bulkFixMachines(ms); setWorking(false);
+    toast(res.error || `${res.updated} ${res.updated === 1 ? 'machine' : 'machines'} marked fixed; their reports are cleared.`); if (!res.error) clearSel('rsel');
+  };
   return (
     <>
       <header className="ahead row-sb"><span className="col"><h1>Reports</h1><p className="muted m0">What students reported in the last 30 days, newest first. Open one to set what students see.</p></span>
@@ -110,14 +132,19 @@ function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promis
         <div className="chips">{TABS.map(t => <Chip key={t} sel={tab === t} count={loading ? undefined : all.filter(r => inTab(r.status, t)).length} onClick={() => { UI.admin.tab = t; emit(); }}>{t}</Chip>)}</div>
         <label className="ins-select"><span className="sr">Room</span><select value={rid} onChange={e => { UI.admin.inboxRoom = e.target.value; emit(); }}><option value="all">All rooms</option>{allRooms().map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
       </div>
+      {sel.length ? <div className="bulkbar" role="toolbar" aria-label="Selected reports"><b>{sel.length} selected</b>
+        {RSTAT.map(st => <Btn key={st} kind="grey" small disabled={working} onClick={() => bulk(st)}>{st}</Btn>)}
+        <Btn small disabled={working} onClick={fixAll}>Mark their machines fixed</Btn>
+        <button type="button" className="link" onClick={() => clearSel('rsel')}>Clear</button></div> : null}
       <div className="card table">{loading && !S.adminReports.length ? <SkeletonRows /> : list.length ? (
         <table className="atable stack">
-          <thead><tr><th>Machine</th><th>Room</th><th>Problem</th><th>Reported</th><th>Status</th></tr></thead>
+          <thead><tr><th className="selc"><SelectAll ids={shown} sel={sel} k="rsel" noun="reports" /></th><th>Machine</th><th>Room</th><th>Problem</th><th>Reported</th><th>Status</th></tr></thead>
           <tbody>{list.map(r => {
             const m = byId(r.machineId); if (!m) return null;
             const open = () => nav('report', { reportId: r.id }), more = OPEN.includes(r.status) ? openFor(m.id) - 1 : 0;
             return (
-              <tr key={r.id} className="click" tabIndex={0} onClick={open} onKeyDown={e => { if (e.key === 'Enter') open(); }}>
+              <tr key={r.id} className={'click' + (sel.includes(r.id) ? ' picked' : '')} tabIndex={0} onClick={open} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}>
+                <td className="selc" onClick={e => e.stopPropagation()}><input type="checkbox" className="selbox" aria-label={`Select ${mName(m)} report`} checked={sel.includes(r.id)} onChange={() => pick('rsel', r.id)} /></td>
                 <td data-l="Machine"><span className="mcell"><Thumb m={m} />{mName(m)}</span></td><td data-l="Room">{room(m.room).name}</td>
                 <td data-l="Problem">{r.problem}{r.fromMe ? <em className="you"> · sent from the app</em> : null}{more > 0 ? <em className="sm muted"> · {more} more open on this machine</em> : null}</td><td data-l="Reported" className="nowrap">{ago(r.at)}</td><td data-l="Status"><RPill s={r.status} /></td>
               </tr>
@@ -197,6 +224,12 @@ function RoomsAdmin() {
   const pass = (MF.find(([k]) => k === mf) || MF[0])[1];
   const list = all.filter(m => pass(m) && (mName(m).toLowerCase().includes(q.trim().toLowerCase()) || String(m.num) === q.trim()));
   const checked = all.filter(m => m.verified).length;
+  const msel = (UI.admin.msel || []).filter(id => all.some(m => m.id === id)), [working, setWorking] = useState(false);
+  const openBulk = (mode: 'status' | 'cycle' | 'fixed') => showBulk(mode, msel);
+  const markChecked = async (verified: boolean) => {
+    setWorking(true); const res = await L.bulkEditMachines(all.filter(m => msel.includes(m.id)), { verified }); setWorking(false);
+    toast(res.error || res.text || ''); if (!res.error) clearSel('msel');
+  };
   const per = 25, pages = Math.max(1, Math.ceil(list.length / per)), pg = Math.min(UI.admin.pageNo, pages - 1), slice = list.slice(pg * per, pg * per + per);
   const n = (s: Status) => all.filter(m => m.status === s).length;
   const sum = ([['out', 'out of order', 'coral'], ['review', 'under review', 'yellow'], ['caution', 'caution', 'yellow'], ['unconfirmed', 'unconfirmed', 'dash']] as [Status, string, string][]).filter(([s]) => n(s));
@@ -207,21 +240,27 @@ function RoomsAdmin() {
       </header>
       <div className="rgrid">
         <div className="roomlist" role="tablist" aria-label="Rooms">{allRooms().map(r => (
-          <button type="button" key={r.id} role="tab" aria-selected={r.id === rid ? 'true' : 'false'} className={r.id === rid ? 'on' : ''} onClick={() => { UI.admin.room = r.id; UI.admin.pageNo = 0; UI.admin.mfilter = 'All'; setQ(''); emit(); }}>
+          <button type="button" key={r.id} role="tab" aria-selected={r.id === rid ? 'true' : 'false'} className={r.id === rid ? 'on' : ''} onClick={() => { UI.admin.room = r.id; UI.admin.pageNo = 0; UI.admin.mfilter = 'All'; UI.admin.msel = []; setQ(''); emit(); }}>
             <b>{r.name}</b><em>{counts(r.id, 'washer').total + counts(r.id, 'dryer').total} machines{r.live ? ' · live' : ''}</em>
           </button>))}
+          {LIVE ? <button type="button" className="roomadd" onClick={() => { UI.modal = { type: 'addRoom' }; emit(); }}>{I('plus', 16)}<span>Add room</span></button> : null}
         </div>
         <div className="card table">
           <div className="rt-h"><span className="col"><b>{R.name}</b><em className="sm muted">{roomSub(R, ' working')}</em></span>
             <div className="row8 wrap">{sum.length ? sum.map(([s, l, c]) => <span key={s} className={'pill ' + c}>{n(s)} {l}</span>) : <span className="pill green">All working</span>}</div>
           </div>
+          {msel.length ? <div className="bulkbar inset" role="toolbar" aria-label="Selected machines"><b>{msel.length} selected</b>
+            <Btn kind="grey" small onClick={() => openBulk('status')}>Set status</Btn>
+            {LIVE ? <><Btn kind="grey" small disabled={working} onClick={() => markChecked(true)}>Mark checked</Btn><Btn kind="grey" small onClick={() => openBulk('cycle')}>Cycle time</Btn></> : null}
+            <Btn small onClick={() => openBulk('fixed')}>Mark fixed</Btn>
+            <button type="button" className="link" onClick={() => clearSel('msel')}>Clear</button></div> : null}
           {R.live ? <div className="checked"><span className="meter" role="img" aria-label={`${checked} of ${all.length} machines checked in the room`}><i style={{ width: `${all.length ? (checked / all.length) * 100 : 0}%` }} /></span><span className="sm"><b>{checked} of {all.length}</b> checked in the room{checked < all.length ? <> · <button type="button" className="link" onClick={() => { const m = all.find(unchecked); if (m) editModal(m.id); }}>Check the next one</button></> : null}</span></div> : null}
           <div className="chips">{MF.map(([k, f]) => <Chip key={k} sel={mf === k} count={all.filter(f).length} onClick={() => { UI.admin.mfilter = k; UI.admin.pageNo = 0; emit(); }}>{k}</Chip>)}</div>
           <label className="search light">{I('search', 18)}<input value={q} onChange={e => { setQ(e.target.value); UI.admin.pageNo = 0; }} placeholder="Find a machine" aria-label="Find a machine" /></label>
           <table className="atable stack">
-            <thead><tr><th>Machine</th><th>Type</th><th>Last updated</th><th>Status</th><th><span className="sr">Edit</span></th></tr></thead>
+            <thead><tr><th className="selc"><SelectAll ids={list.map(m => m.id)} sel={msel} k="msel" noun="machines" /></th><th>Machine</th><th>Type</th><th>Last updated</th><th>Status</th><th><span className="sr">Edit</span></th></tr></thead>
             <tbody>{slice.map(m => (
-              <tr key={m.id}><td data-l="Machine"><span className="mcell"><Thumb m={m} />{mName(m)}{m.live && !m.verified ? <em className="sm muted"> · not checked</em> : null}</span></td><td data-l="Type">{kindName(m.kind)}</td><td data-l="Last updated" className="nowrap">{ago(m.updatedAt)}</td><td data-l="Status"><MPill m={m} /></td>
+              <tr key={m.id} className={msel.includes(m.id) ? 'picked' : ''}><td className="selc"><input type="checkbox" className="selbox" aria-label={`Select ${mName(m)}`} checked={msel.includes(m.id)} onChange={() => pick('msel', m.id)} /></td><td data-l="Machine"><span className="mcell"><Thumb m={m} />{mName(m)}{m.live && !m.verified ? <em className="sm muted"> · not checked</em> : null}</span></td><td data-l="Type">{kindName(m.kind)}</td><td data-l="Last updated" className="nowrap">{ago(m.updatedAt)}</td><td data-l="Status"><MPill m={m} /></td>
                 <td data-l="" className="r"><button type="button" className="link" onClick={() => { UI.modal = { type: 'edit', id: m.id }; emit(); }}>Edit</button></td></tr>))}
             </tbody>
           </table>
@@ -349,11 +388,67 @@ function QrModal() {
   );
 }
 
+/** One change for every selected machine: status (+ note), cycle time, or mark fixed. */
+function BulkModal({ ids, mode }: { ids: string[]; mode: 'status' | 'cycle' | 'fixed' }) {
+  const ms = ids.map(id => byId(id)).filter((m): m is Machine => !!m);
+  const [st, setSt] = useState<Status>(LIVE ? 'unknown' : 'free'), [note, setNote] = useState(''), [cycle, setCycle] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const n = ms.length, names = ms.slice(0, 4).map(mName).join(', ') + (n > 4 ? ` and ${n - 4} more` : '');
+  const close = () => { UI.modal = null; emit(); };
+  const done = (text: string) => { UI.admin.msel = []; UI.modal = null; toast(text); };
+  const save = async () => {
+    setErr('');
+    if (mode === 'cycle') { const c = cycle.trim() ? Number(cycle) : null; if (c !== null && (!Number.isInteger(c) || c < 1 || c > 180)) { setErr('Enter whole minutes from 1 to 180, or leave it empty to clear.'); return; } }
+    if (!LIVE) { if (mode === 'fixed') L.sampleBulkFixed(ms); else L.sampleBulkStatus(ms, st, note.trim()); done(`${n} machines updated.`); return; }
+    setBusy(true);
+    const staffStatus = L.TO_STAFF[st] ?? null;
+    const res = mode === 'fixed' ? await L.bulkFixMachines(ms)
+      : mode === 'cycle' ? await L.bulkEditMachines(ms, { cycleMinutes: cycle.trim() ? Number(cycle) : null })
+      : await L.bulkEditMachines(ms, { staffStatus, staffNote: staffStatus ? note.trim() || null : null });
+    setBusy(false);
+    if (res.error) { setErr(res.error); return; }
+    done(mode === 'fixed' ? `${res.updated} ${res.updated === 1 ? 'machine' : 'machines'} marked fixed; their reports are cleared.` : res.text || '');
+  };
+  return (
+    <>
+      <h2 className="m0">{mode === 'fixed' ? `Mark ${n} ${n === 1 ? 'machine' : 'machines'} fixed?` : mode === 'cycle' ? `Cycle time for ${n} machines` : `Status for ${n} machines`}</h2>
+      <p className="sm muted m0">{names}</p>
+      {mode === 'status' ? <><StatusRadios st={st} setSt={setSt} />
+        {st !== 'unknown' ? <><label className="lbl-a" htmlFor="bnote">Note students will see</label><input id="bnote" className="inp" value={note} maxLength={140} placeholder="e.g. Room closed for cleaning until 3 pm" onChange={e => setNote(e.target.value)} /></> : null}</> : null}
+      {mode === 'cycle' ? <><label className="lbl-a" htmlFor="bcycle">Normal cycle time (minutes)</label><input id="bcycle" className="inp" inputMode="numeric" maxLength={3} value={cycle} placeholder="Empty clears it" onChange={e => setCycle(e.target.value.replace(/\D/g, ''))} /></> : null}
+      {mode === 'fixed' ? <p className="m0">Their open student reports are cleared and any staff status is removed. Students see them as unknown until new reports come in.</p> : null}
+      {err ? <p className="err" role="alert">{err}</p> : null}
+      <div className="row2"><Btn kind="grey" full onClick={close}>Cancel</Btn><Btn full disabled={busy} onClick={save}>{busy ? 'Saving…' : mode === 'fixed' ? 'Mark fixed' : 'Save'}</Btn></div>
+    </>
+  );
+}
+
+function AddRoomModal() {
+  const [hall, setHall] = useState(''), [name, setName] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const add = async () => {
+    if (!hall.trim()) { setErr('Enter the hall or building name.'); return; }
+    setBusy(true); const res = await L.addRoom(hall, name); setBusy(false);
+    if (res.error || !res.roomId) { setErr(res.error || 'Couldn’t add the room.'); return; }
+    Object.assign(UI.admin, { room: res.roomId, pageNo: 0, mfilter: 'All', msel: [] }); UI.modal = null;
+    toast(`${hall.trim()} added. Add its machines with Add machine.`);
+  };
+  return (
+    <>
+      <h2 className="m0">Add a room</h2>
+      <p className="sm muted m0">Students see it in the room list right away. Add its machines next; a floor map can come later.</p>
+      <label className="lbl-a" htmlFor="rhall">Hall or building</label><input id="rhall" className="inp" value={hall} maxLength={60} placeholder="e.g. Sproul Landing" onChange={e => { setHall(e.target.value); setErr(''); }} />
+      <label className="lbl-a" htmlFor="rname">Room name (optional)</label><input id="rname" className="inp" value={name} maxLength={60} placeholder="Laundry Room" onChange={e => setName(e.target.value)} />
+      {err ? <p className="err" role="alert">{err}</p> : null}
+      <div className="row2"><Btn kind="grey" full onClick={() => { UI.modal = null; emit(); }}>Cancel</Btn><Btn full disabled={busy} onClick={add}>{busy ? 'Adding…' : 'Add room'}</Btn></div>
+    </>
+  );
+}
+
 function Modal() {
   const md = UI.modal; if (!md) return null;
   const close = () => { UI.modal = null; emit(); };
   const em = md.type === 'edit' ? byId(md.id) : undefined;
-  const body = md.type === 'edit' ? (em ? <EditModal key={md.id} m={em} /> : null) : md.type === 'add' ? <AddModal /> : <QrModal />;
+  const body = md.type === 'edit' ? (em ? <EditModal key={md.id} m={em} /> : null) : md.type === 'add' ? <AddModal /> : md.type === 'addRoom' ? <AddRoomModal />
+    : md.type === 'bulk' ? <BulkModal ids={md.ids || []} mode={md.mode || 'status'} /> : <QrModal />;
   return <><div className="modal-scrim" onClick={close} /><div className="modal" role="dialog" aria-modal="true">{body}</div></>;
 }
 

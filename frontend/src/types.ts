@@ -187,7 +187,7 @@ export interface UIState {
   toast: { msg: string; id: number } | null;
   lock: { loadId: string } | null;
   banner: (Notice & { id: number }) | null;
-  admin: { page: AdminPage; tab: string; room: string; pageNo: number; reportId?: string; inboxRoom?: string; mfilter?: string; range?: number; insRoom?: string };
-  modal: { type: 'edit' | 'add' | 'qr'; id?: string } | null;
+  admin: { page: AdminPage; tab: string; room: string; pageNo: number; reportId?: string; inboxRoom?: string; mfilter?: string; range?: number; insRoom?: string; msel?: string[]; rsel?: string[] };
+  modal: { type: 'edit' | 'add' | 'qr' | 'addRoom' | 'bulk'; id?: string; ids?: string[]; mode?: 'status' | 'cycle' | 'fixed' } | null;
   live: { state: 'off' | 'loading' | 'ok' | 'error'; error?: string; machines?: number };
 }

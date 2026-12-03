@@ -177,3 +177,47 @@ export function toFloorPlan(value) {
     door: value.door ? { x: num(value.door.x), y: num(value.door.y) } : null,
   };
 }
+
+/** Fields staff can change on many machines at once; per-machine fields (number, spot…) are excluded. */
+const BULK_FIELDS = ['staffStatus', 'staffNote', 'verified', 'cycleMinutes'];
+export const BULK_MAX = 100;
+
+function codes(value, name, check) {
+  if (!Array.isArray(value) || !value.length) invalid(`${name} must be a non-empty list`);
+  if (value.length > BULK_MAX) invalid(`${name} can have at most ${BULK_MAX} items`);
+  if (!value.every(check)) invalid(`${name} has an invalid item`);
+  if (new Set(value).size !== value.length) invalid(`${name} has duplicates`);
+  return value;
+}
+const isReportId = value => typeof value === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(value);
+
+/** { codes, set } edits the same fields on every machine; { codes, fixed: true } marks them all fixed. */
+export function bulkMachines(body) {
+  object(body);
+  onlyKnown(body, ['codes', 'set', 'fixed']);
+  const list = codes(body.codes, 'codes', isCode);
+  if (body.fixed !== undefined) {
+    if (body.fixed !== true || body.set !== undefined) invalid('Send either set or fixed: true');
+    return { codes: list, fixed: true };
+  }
+  object(body.set);
+  onlyKnown(body.set, BULK_FIELDS);
+  return { codes: list, set: machinePatch(body.set, null) };
+}
+
+export function bulkReports(body) {
+  object(body);
+  onlyKnown(body, ['ids', 'adminStatus']);
+  return { ids: codes(body.ids, 'ids', isReportId), adminStatus: adminStatus({ adminStatus: body.adminStatus }) };
+}
+
+/** A new room: hall name (e.g. "Sproul Hall") and room name (default "Laundry Room"). */
+export function newRoom(body) {
+  object(body);
+  onlyKnown(body, ['hall', 'name']);
+  const hall = text(body.hall, 'hall', 60, false);
+  const name = body.name === undefined ? 'Laundry Room' : text(body.name, 'name', 60, false);
+  const slug = (hall + (name === 'Laundry Room' ? '' : ' ' + name)).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+  if (!isRoomId(slug)) invalid('hall must contain letters or digits');
+  return { roomId: slug, hall, name };
+}

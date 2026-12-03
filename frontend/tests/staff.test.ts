@@ -101,3 +101,40 @@ describe('staff actions', () => {
     expect((await import('../src/lib/staff')).staffEmail()).toBe(null);
   });
 });
+
+describe('many at once', () => {
+  const bulkReply = (n: number, failed = 0) => json({ updated: n - failed, failed, results: [] });
+  it('sends one request per 100 machines and reports what changed', async () => {
+    const { S, L } = await signedIn();
+    const base = S.machines[0];
+    const ms = Array.from({ length: 130 }, (_, i) => ({ ...base, id: `hs-${i + 1}`, code: `hs-${i + 1}`, room: 'hedrick-summit' })) as Machine[];
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => url.endsWith('/admin/machines/bulk') ? bulkReply(JSON.parse(String(init?.body)).codes.length, url && JSON.parse(String(init?.body)).codes.length === 30 ? 1 : 0)
+      : url.includes('/admin/reports') ? json({ reports: [] }) : json({ id: 'hedrick-summit', name: 'Hedrick Summit', machines: [] }));
+    const res = await L.bulkEditMachines(ms, { staffStatus: 'out_of_order', staffNote: 'Closed' });
+    const posts = fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/admin/machines/bulk'));
+    expect(posts.map(([, i]) => JSON.parse(String(i.body)).codes.length)).toEqual([100, 30]);
+    expect(JSON.parse(String(posts[0][1].body)).set).toEqual({ staffStatus: 'out_of_order', staffNote: 'Closed' });
+    expect(posts[0][1].headers.Authorization).toBe('Bearer tok');
+    expect(res).toMatchObject({ error: null, updated: 129, failed: 1, text: '129 machines updated, 1 couldn’t be changed.' });
+  });
+  it('marks machines fixed and moves reports in bulk', async () => {
+    const { S, L } = await signedIn();
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => url.endsWith('/bulk') ? bulkReply((JSON.parse(String(init?.body)).codes || JSON.parse(String(init?.body)).ids).length) : url.includes('/admin/reports') ? json({ reports: [] }) : json({ id: 'r', name: 'R', machines: [] }));
+    const two = [S.machines[0], { ...S.machines[0], id: 'hs-14', code: 'hs-14', num: 14 }];
+    await L.bulkFixMachines(two);
+    expect(JSON.parse(String(fetchMock.mock.calls.find(([u]) => String(u).endsWith('/admin/machines/bulk'))![1].body))).toEqual({ codes: ['hs-13', 'hs-14'], fixed: true });
+    const rs = [{ id: 'a', machineId: 'x', problem: 'p', details: '', at: 0, status: 'New' as const }, { id: 'b', machineId: 'x', problem: 'p', details: '', at: 0, status: 'New' as const }];
+    expect((await L.bulkSetReports(rs, 'Sent to WASH')).text).toBe('2 reports updated.');
+    expect(JSON.parse(String(fetchMock.mock.calls.find(([u]) => String(u).endsWith('/admin/reports/bulk'))![1].body))).toEqual({ ids: ['a', 'b'], adminStatus: 'sent_to_wash' });
+  });
+  it('adds a room and reloads the room list; a taken name shows the server’s message', async () => {
+    const { L } = await signedIn();
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => url.endsWith('/admin/rooms') && init?.method === 'POST' ? json({ roomId: 'sproul-landing', hall: 'Sproul Landing', name: 'Laundry Room' }, 201)
+      : url.endsWith('/rooms') ? json({ rooms: [] }) : json({}));
+    expect(await L.addRoom(' Sproul Landing ', 'Laundry Room')).toEqual({ roomId: 'sproul-landing' });
+    expect(JSON.parse(String(fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/admin/rooms') && i?.method === 'POST')![1].body))).toEqual({ hall: 'Sproul Landing' });
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/rooms'))).toBe(true);
+    fetchMock.mockImplementation(() => json({ error: { code: 'ROOM_TAKEN', message: 'A room with that name already exists' } }, 409));
+    expect(await L.addRoom('Sproul Landing', '')).toEqual({ error: 'A room with that name already exists' });
+  });
+});

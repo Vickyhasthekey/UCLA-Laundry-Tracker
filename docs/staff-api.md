@@ -106,6 +106,23 @@ Add a machine: `{ "roomId", "code", "type", "number", "label"?, "location"?, "st
 `code` is lowercase letters, digits and `-`, unique across rooms (409 `CODE_TAKEN`). Starts with status
 unknown and no reports. Returns the machine (201).
 
+### `POST /admin/machines/bulk`
+Many machines at once (up to 100 codes per request; the admin page sends larger selections in batches).
+Either `{ "codes": [...], "set": { ... } }` with any of `staffStatus`, `staffNote`, `verified`,
+`cycleMinutes` (same rules as PATCH), or `{ "codes": [...], "fixed": true }` to Mark fixed each one.
+Per-machine fields (number, type, spot, WASH ID…) can't be set in bulk. Each machine succeeds or fails
+on its own: `{ "updated": 19, "failed": 1, "results": [{ "code", "ok", "error"?, "cleared"? }] }`.
+
+### `POST /admin/reports/bulk`
+`{ "ids": [...], "adminStatus": "needs_check" }` (up to 100) → the same `{ updated, failed, results }`.
+Fixed records `fixedAt` like the single-report route.
+
+### `POST /admin/rooms`
+Add a room: `{ "hall": "Sproul Landing", "name"?: "Laundry Room" }` → 201 `{ "roomId", "hall", "name" }`.
+The id is made from the names (`sproul-landing`; a room name other than "Laundry Room" is added:
+`rieber-basement`). 409 `ROOM_TAKEN` if it exists. The room starts with no floor plan and no machines;
+the reporting API lists it right away (it scans the Rooms table).
+
 ## Where the data lives
 
 No new tables. Extra attributes on existing items:

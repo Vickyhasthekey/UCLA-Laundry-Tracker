@@ -1,6 +1,6 @@
 // Staff and inventory API (docs/staff-api.md). Pure request handling; storage is injected.
 import {
-  ApiError, adminStatus, byNumber, days, isCode, isRoomId, machinePatch, newMachine,
+  ApiError, adminStatus, bulkMachines, bulkReports, byNumber, days, isCode, isRoomId, machinePatch, newMachine, newRoom,
   toAdminReport, toFloorPlan, toLayoutMachine,
 } from './validate.mjs';
 
@@ -8,7 +8,7 @@ const DAY_MS = 86400000;
 const MAX_BODY = 4096;
 
 /**
- * store: getRoom, listMachines, findMachine, updateMachine, putMachine, markMachineFixed,
+ * store: getRoom, putRoom, listMachines, findMachine, updateMachine, putMachine, markMachineFixed,
  *        listReportsSince, findReport, setReportAdminStatus, listMachineReports, resolveReport
  * config: { authDomain, clientId, region }
  */
@@ -37,6 +37,21 @@ export function createApp({ store, config, now = () => Date.now(), log = () => {
   async function assertNumberFree(roomId, number, code) {
     const taken = (await store.listMachines(roomId)).some(m => m.code !== code && Number(m.number) === number);
     if (taken) fail(409, 'NUMBER_TAKEN', `Another machine in this room is already number ${number}`);
+  }
+
+  /** Clears a machine's active reports (staff-resolved) and its staff status; bumps reportVersion. */
+  async function markFixed(machine) {
+    const at = new Date(now()).toISOString();
+    let cleared = 0;
+    for (const report of await store.listMachineReports(machine.machineId)) {
+      if (report.undoneAt || report.machineCode !== machine.code) continue;
+      // Conditional on the report still being active, so a concurrent student undo wins.
+      if (await store.resolveReport(report, at)) cleared++;
+    }
+    // Bump reportVersion after the reports change so Grace's status write-back sees the new state.
+    const updated = await store.markMachineFixed(machine, at);
+    if (!updated) fail(404, 'MACHINE_NOT_FOUND', 'Machine not found');
+    return { updated, cleared };
   }
 
   const routes = {
@@ -85,17 +100,45 @@ export function createApp({ store, config, now = () => Date.now(), log = () => {
 
     'POST /admin/machines/{code}/fixed': async ({ params }) => {
       const machine = await machineOr404(params.code);
-      const at = new Date(now()).toISOString();
-      let cleared = 0;
-      for (const report of await store.listMachineReports(machine.machineId)) {
-        if (report.undoneAt || report.machineCode !== machine.code) continue;
-        // Conditional on the report still being active, so a concurrent student undo wins.
-        if (await store.resolveReport(report, at)) cleared++;
-      }
-      // Bump reportVersion after the reports change so Grace's status write-back sees the new state.
-      const updated = await store.markMachineFixed(machine, at);
-      if (!updated) fail(404, 'MACHINE_NOT_FOUND', 'Machine not found');
+      const { updated, cleared } = await markFixed(machine);
       return respond(200, { machine: toLayoutMachine(updated), cleared });
+    },
+
+    // One request for many machines; each machine succeeds or fails on its own.
+    'POST /admin/machines/bulk': async ({ event }) => {
+      const input = bulkMachines(parseBody(event));
+      const results = [];
+      for (const code of input.codes) {
+        try {
+          const machine = await machineOr404(code);
+          if (input.fixed) { const { cleared } = await markFixed(machine); results.push({ code, ok: true, cleared }); continue; }
+          const updated = await store.updateMachine(machine, { ...input.set, staffUpdatedAt: new Date(now()).toISOString() });
+          if (!updated) fail(404, 'MACHINE_NOT_FOUND', 'Machine not found');
+          results.push({ code, ok: true });
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          results.push({ code, ok: false, error: error.message });
+        }
+      }
+      return respond(200, { updated: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results });
+    },
+
+    'POST /admin/reports/bulk': async ({ event }) => {
+      const input = bulkReports(parseBody(event));
+      const at = new Date(now()).toISOString(), results = [];
+      for (const id of input.ids) {
+        const item = await store.findReport(id);
+        const updated = item?.machineCode ? await store.setReportAdminStatus(item, input.adminStatus, at) : null;
+        results.push(updated ? { id, ok: true } : { id, ok: false, error: 'Report not found' });
+      }
+      return respond(200, { updated: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results });
+    },
+
+    'POST /admin/rooms': async ({ event }) => {
+      const room = newRoom(parseBody(event));
+      const item = { ...room, floorPlan: null, layoutVerified: false };
+      if (!await store.putRoom(item)) fail(409, 'ROOM_TAKEN', 'A room with that name already exists');
+      return respond(201, { roomId: room.roomId, hall: room.hall, name: room.name });
     },
 
     'POST /admin/machines': async ({ event }) => {

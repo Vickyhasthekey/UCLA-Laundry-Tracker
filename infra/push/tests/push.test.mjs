@@ -27,9 +27,9 @@ function harness(over = {}) {
 const good = { subscription: browserSubscription(), endsAt: NOW + 35 * 60e3, machine: 'Dryer 13 · Hedrick Summit' };
 
 test('only known push services and real keys are accepted', () => {
-  for (const endpoint of ['https://fcm.googleapis.com/fcm/send/x', 'https://web.push.apple.com/QK', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-by3p.notify.windows.com/w/?token=x'])
+  for (const endpoint of ['https://fcm.googleapis.com/fcm/send/x', 'https://web.push.apple.com/QK', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-by3p.notify.windows.com/w/?token=x', 'https://jmt17.google.com/fcm/send/x'])
     assert.equal(subscription(browserSubscription(endpoint)).endpoint, endpoint);
-  for (const endpoint of ['http://fcm.googleapis.com/x', 'https://169.254.169.254/latest', 'https://evil.example.com/push', 'https://fcm.googleapis.com:8443/x', 'https://fcm.googleapis.com.evil.com/x'])
+  for (const endpoint of ['http://fcm.googleapis.com/x', 'https://169.254.169.254/latest', 'https://evil.example.com/push', 'https://fcm.googleapis.com:8443/x', 'https://fcm.googleapis.com.evil.com/x', 'https://evil.google.com/x', 'https://jmt17.google.com.evil.com/x'])
     assert.throws(() => subscription(browserSubscription(endpoint)), /push service/);
   assert.throws(() => subscription({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'a b', auth: 'x' } }), /keys/);
 });

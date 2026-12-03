@@ -45,7 +45,8 @@ class ReportingTemplateTests(unittest.TestCase):
         self.assertEqual(set(events), {('GET', '/staff-config'), ('GET', '/rooms/{roomId}/layout'), ('GET', '/admin/me'),
                                        ('GET', '/admin/reports'), ('PATCH', '/admin/reports/{id}'),
                                        ('PATCH', '/admin/machines/{code}'), ('POST', '/admin/machines/{code}/fixed'),
-                                       ('POST', '/admin/machines')})
+                                       ('POST', '/admin/machines'), ('POST', '/admin/machines/bulk'),
+                                       ('POST', '/admin/reports/bulk'), ('POST', '/admin/rooms')})
         for (method, path), properties in events.items():
             self.assertEqual(properties['ApiId'], {'Ref': 'Api'})
             if path.startswith('/admin'):
@@ -53,7 +54,7 @@ class ReportingTemplateTests(unittest.TestCase):
             else:
                 self.assertNotIn('Auth', properties, path)
         # Nothing else on the API is behind the staff authorizer, and there is no default authorizer.
-        for name in ['Backend', 'Features']:
+        for name in ['Backend', 'Features', 'Push']:
             for event in self.template['Resources'][name]['Properties']['Events'].values():
                 self.assertNotIn('Auth', event['Properties'])
                 self.assertFalse(event['Properties']['Path'].startswith('/admin'))
@@ -76,7 +77,7 @@ class ReportingTemplateTests(unittest.TestCase):
         self.assertEqual(staff['CodeUri'], str(ROOT / 'infra/staff/build'))
         grants = {json.dumps(s['Resource'], sort_keys=True): set(s['Action']) for s in staff['Policies'][0]['Statement']}
         self.assertEqual(grants, {
-            json.dumps({'Fn::GetAtt': ['Rooms', 'Arn']}): {'dynamodb:GetItem', 'dynamodb:UpdateItem'},
+            json.dumps({'Fn::GetAtt': ['Rooms', 'Arn']}): {'dynamodb:GetItem', 'dynamodb:UpdateItem', 'dynamodb:PutItem'},  # PutItem: add room
             json.dumps({'Fn::GetAtt': ['Machines', 'Arn']}): {'dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:UpdateItem', 'dynamodb:PutItem'},
             json.dumps({'Fn::Sub': '${Machines.Arn}/index/ByCode'}): {'dynamodb:Query'},
             json.dumps({'Fn::GetAtt': ['Reports', 'Arn']}): {'dynamodb:Scan', 'dynamodb:Query', 'dynamodb:UpdateItem'},

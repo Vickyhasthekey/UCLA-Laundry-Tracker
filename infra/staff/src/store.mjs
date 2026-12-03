@@ -76,6 +76,17 @@ export function createStore({ db, tables }) {
       });
     },
 
+    /** New room; false if one with that id already exists. */
+    async putRoom(item) {
+      try {
+        await db.send(new PutCommand({ TableName: tables.rooms, Item: item, ConditionExpression: 'attribute_not_exists(roomId)' }));
+        return true;
+      } catch (error) {
+        if (conditionFailed(error)) return false;
+        throw error;
+      }
+    },
+
     async putMachine(item) {
       try {
         await db.send(new PutCommand({ TableName: tables.machines, Item: item, ConditionExpression: 'attribute_not_exists(machineId)' }));

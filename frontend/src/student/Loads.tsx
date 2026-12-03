@@ -39,7 +39,7 @@ export function Timer({ loadId }: { loadId: string }) {
         <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{UI.surface === 'web' ? 'Back' : 'My loads'}</span></div>
         <IconBtn icon="pin" label={`Open ${mName(m)}`} onClick={() => go('machine', { id: m.id })} />
       </div>
-      {m.live ? <p className="sm muted px24">Personal estimate · saved in this browser. It does not control the machine or send push alerts when the page is closed.</p> : null}
+      {m.live ? <p className="sm muted px24">Personal estimate · saved in this browser. It doesn’t control the machine. Turn on the alert below to hear from us even if you close this page.</p> : null}
       <div className="px24 mt16"><b className="t20">{mName(m)}</b><p className="muted m0">{settingText(L.kind, L.setting)} · {room(m.room).name}</p></div>
       <div className="bigtime" role="timer" aria-live="off">{L.done ? 'Done' : mmss(left)}</div>
       <div className="ends px24">{L.done ? <span>{m.live ? 'Timer finished. Check the machine.' : 'Grab your laundry.'}</span> : <><span>left,</span><mark>done at {clock(L.endsAt)}</mark></>}</div>
