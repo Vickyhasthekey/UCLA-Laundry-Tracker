@@ -48,6 +48,8 @@ export interface Machine {
   verified?: boolean;
   /** True when the machine came from the API rather than the sample data. */
   live?: boolean;
+  /** Sample color for display only; actions continue to use the original machine. */
+  demoInventory?: boolean;
   status: Status;
   loc: string;
   stack: string | null;

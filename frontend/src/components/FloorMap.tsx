@@ -4,6 +4,7 @@
 import { S } from '../store';
 import { mName, room, tileCls, tileLabel } from '../lib/machines';
 import { planFor } from '../lib/floorplan';
+import { inventoryView, demoInventoryEnabled } from '../lib/demo-inventory';
 import type { FloorPlan, Spot } from '../lib/staff';
 import type { Machine } from '../types';
 
@@ -35,10 +36,11 @@ export function FloorMap({ roomId, selected, onPick }: { roomId: string; selecte
   return (<>
     <svg className="floormap" viewBox={`0 0 ${plan.width} ${plan.height}`} role="group" aria-label={`Floor map of ${R.name}`}>
       <PlanShapes plan={plan} />
-      {placed.map(([m, { x, y }]) => {
+      {placed.map(([raw, { x, y }]) => {
+        const m = inventoryView(raw);
         const c = tileCls(m), sel = selected === m.id;
         return (
-          <g key={m.id} className="cell" role="button" tabIndex={0} aria-label={`${mName(m)}, ${tileLabel(m)}`} onClick={() => onPick && onPick(m)} onKeyDown={e => { if (e.key === 'Enter' && onPick) onPick(m); }}>
+          <g key={m.id} className="cell" role="button" tabIndex={0} aria-label={`${mName(m)}, ${tileLabel(m)}`} onClick={() => onPick && onPick(raw)} onKeyDown={e => { if (e.key === 'Enter' && onPick) onPick(raw); }}>
             {sel ? <rect x={x - 4} y={y - 4} width="40" height="28" rx="9" fill="none" stroke="#111" strokeWidth="2.5" /> : null}
             <rect x={x} y={y} width="32" height="20" rx="6" style={{ fill: fillFor(m, c) }} stroke={c === 'unconf' ? 'rgba(17,17,17,.55)' : 'none'} strokeDasharray={c === 'unconf' ? '3 2' : undefined} />
             <text x={x + 16} y={y + 14} textAnchor="middle" className={'mn' + (c === 'inuse' ? ' w' : '')}>{m.num}</text>
@@ -46,7 +48,7 @@ export function FloorMap({ roomId, selected, onPick }: { roomId: string; selecte
         );
       })}
     </svg>
-    <div className="legend mapkey">{(R.live ? LIVE_KEY : KEY).map(([l, c]) => <span key={l}><i style={{ background: c }} />{l}</span>)}</div>
+    <div className="legend mapkey">{(R.live && !demoInventoryEnabled(roomId) ? LIVE_KEY : KEY).map(([l, c]) => <span key={l}><i style={{ background: c }} />{l}</span>)}</div>
     {R.live && !R.verified ? <p className="sm muted map-unverified">Machine numbers and positions haven’t been checked in the room yet.</p> : null}
   </>);
 }
