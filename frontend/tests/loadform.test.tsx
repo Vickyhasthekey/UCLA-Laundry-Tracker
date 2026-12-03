@@ -1,0 +1,76 @@
+// The clothes-tips form: answers become API tags within the limits, washer and dryer ask
+// different things, and the sample-data rules follow the care label.
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_TAG, MAX_TAGS, emptyForm, summary, tagsFor, toRequest, type LoadForm } from '../src/lib/loadform';
+
+const form = (p: Partial<LoadForm>): LoadForm => ({ ...emptyForm(), ...p });
+
+describe('load form → clothes-tips request', () => {
+  it('turns follow-up answers into specific tags', () => {
+    expect(tagsFor(form({ clothes: ['Jeans', 'Sweaters', 'Delicates'], sweater: 'Wool or cashmere', delicate: 'Hand wash', color: 'Darks', bleed: true, size: 'Full', care: ['Do not tumble dry'] }), 'washer'))
+      .toEqual(['Label: do not tumble dry', 'Jeans', 'Sweaters (wool or cashmere)', 'Delicates (hand wash)', 'Colors: darks', 'New clothes that may bleed dye', 'Load: full']);
+    expect(tagsFor(form({ clothes: ['Sweaters'], sweater: 'Not sure' }), 'washer')).toEqual(['Sweaters']);
+  });
+  it('drops answers that do not apply to a dryer', () => {
+    expect(tagsFor(form({ clothes: ['Towels'], color: 'Darks', bleed: true, care: ['Dry clean only', 'Lay flat to dry'], size: 'Small' }), 'dryer'))
+      .toEqual(['Label: lay flat to dry', 'Towels', 'Load: small']);
+  });
+  it('keeps follow-ups only for picked clothes', () => {
+    expect(tagsFor(form({ clothes: ['Jeans'], sweater: 'Wool or cashmere' }), 'washer')).toEqual(['Jeans']);
+  });
+  it('never sends more than 8 tags of 40 characters; the rest goes into the text', () => {
+    const f = form({ clothes: ['Jeans', 'T-shirts', 'Hoodies', 'Gym clothes', 'Towels', 'Sheets', 'Sweaters', 'Delicates', 'Underwear & socks'], color: 'Mixed', size: 'Full', care: ['Hand wash only'], text: '  red sock  ' });
+    const r = toRequest(f, 'washer');
+    expect(r.chips).toHaveLength(MAX_TAGS);
+    expect(r.chips.every(c => c.length <= MAX_TAG)).toBe(true);
+    expect(r.chips[0]).toBe('Label: hand wash only');
+    expect(r.text).toBe('red sock Also: Delicates, Underwear & socks, Colors: mixed, Load: full.');
+    expect(r.text.length).toBeLessThanOrEqual(300);
+  });
+  it('summarises the last load', () => {
+    expect(summary(form({ clothes: ['Jeans'], color: 'Darks', size: 'Full' }))).toBe('Jeans · Darks · Full load');
+  });
+});
+
+describe('sample-data rule tips', () => {
+  beforeEach(() => { vi.resetModules(); vi.stubEnv('VITE_API_BASE_URL', ''); vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} }); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  const machine = async (kind: 'washer' | 'dryer') => { const { S } = await import('../src/store'); return S.machines.find(m => m.kind === kind)!; };
+  it('skips the dryer when the label says not to tumble dry, or the load is only wool', async () => {
+    const { ruleTips } = await import('../src/lib/tips'), d = await machine('dryer');
+    expect(ruleTips(d, ['Label: do not tumble dry', 'Towels'], '', true)).toMatchObject({ airDry: true, set: { heat: 'none' } });
+    expect(ruleTips(d, ['Sweaters (wool or cashmere)', 'Load: small'], '', true)).toMatchObject({ airDry: true });
+    const mixed = ruleTips(d, ['Towels', 'Sweaters (wool or cashmere)'], '', true);
+    expect(mixed.airDry).toBeFalsy(); expect(mixed.set.heat).toBe('low'); expect(mixed.hang).toMatch(/wool/i);
+  });
+  it('washes darks and new clothes cold, and keeps dry-clean-only out of the washer', async () => {
+    const { ruleTips } = await import('../src/lib/tips'), w = await machine('washer');
+    const r = ruleTips(w, ['Jeans', 'Colors: darks', 'New clothes that may bleed dye'], '', true);
+    expect(r.set.heat).toBe('cold'); expect(r.steps[0]).toMatch(/new clothes/i);
+    expect(ruleTips(w, ['Label: dry clean only', 'T-shirts'], '', true)).toMatchObject({ airDry: true });
+    expect(ruleTips(w, ['Towels', 'Colors: lights & whites'], '', false).set.heat).toBe('warm');
+  });
+});
+
+describe('the form', () => {
+  beforeEach(() => { vi.resetModules(); vi.stubEnv('VITE_API_BASE_URL', ''); vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} }); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  it('asks washer and dryer questions, care label first on a dryer', async () => {
+    const { S } = await import('../src/store'), { Helper } = await import('../src/student/Tips');
+    const w = S.machines.find(m => m.kind === 'washer')!, d = S.machines.find(m => m.kind === 'dryer')!;
+    const wh = renderToStaticMarkup(createElement(Helper, { id: w.id })), dh = renderToStaticMarkup(createElement(Helper, { id: d.id }));
+    expect(wh).toContain('Colors'); expect(wh).toContain('New clothes'); expect(wh).toContain('Dry clean only');
+    expect(wh.indexOf('Load size')).toBeLessThan(wh.indexOf('Care label says'));
+    expect(dh).not.toContain('>Colors<'); expect(dh).not.toContain('New clothes'); expect(dh).toContain('Lay flat to dry');
+    expect(dh.indexOf('Care label says')).toBeLessThan(dh.indexOf('>Clothes<'));
+    expect(wh).not.toContain('Same as last time'); expect(wh).toMatch(/disabled[^>]*>.*Get tips</);
+  });
+  it('offers the last answers when nothing is picked yet', async () => {
+    const { S } = await import('../src/store'), { Helper } = await import('../src/student/Tips');
+    S.lastLoadForm = { ...emptyForm(), clothes: ['Jeans'], color: 'Darks', size: 'Full' };
+    const html = renderToStaticMarkup(createElement(Helper, { id: S.machines.find(m => m.kind === 'washer')!.id }));
+    expect(html).toContain('Same as last time'); expect(html).toContain('Jeans · Darks · Full load');
+  });
+});

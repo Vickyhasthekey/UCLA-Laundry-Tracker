@@ -17,26 +17,53 @@ function sampler() {
   return samplerP;
 }
 
+/** Tags that describe the load rather than a piece of clothing (from lib/loadform). */
+const META = /^(label|load|colors):|^new clothes/i;
+
 export function ruleTips(m: Machine, clothes: string[], text: string, avoid: boolean): Tips {
-  const t = (text || '').toLowerCase(), has = (c: string) => clothes.includes(c) || t.includes(c.toLowerCase().replace(/s$/, ''));
+  const tags = clothes.map(c => c.toLowerCase()), t = (text || '').toLowerCase();
+  const has = (word: string) => { const k = word.toLowerCase().replace(/s$/, ''); return tags.some(x => x.includes(k)) || t.includes(k); };
+  const items = clothes.filter(c => !META.test(c));
+  const wool = has('wool') || has('cashmere'), dark = has('dark'), light = has('lights & white') || has('white');
+  const bleed = has('bleed'), full = has('load: full'), small = has('load: small');
+  // Care labels decide first: some loads shouldn't go in this machine at all.
+  const skip = (why: string, steps: string[], hang: string | null): Tips => ({ ai: false, set: { heat: m.kind === 'dryer' ? 'none' : 'delicate', extra: 0 }, why, faster: null, steps, hang, airDry: true });
+  if (m.kind === 'dryer' && (has('do not tumble dry') || has('lay flat to dry') || has('line dry')))
+    return skip('The care label says not to tumble dry, so skip the dryer for this load.', ['Gently squeeze out extra water; don’t wring.', has('line dry') ? 'Hang the clothes on a line or rack.' : 'Reshape the clothes and lay them flat on a towel.'], has('line dry') ? 'Line dry everything in this load.' : 'Lay flat to dry. Don’t hang knits.');
+  if (m.kind === 'dryer' && wool && items.length === 1)
+    return skip('Wool shouldn’t go in the dryer, even on low heat.', ['Gently reshape the sweaters.', 'Lay them flat on a clean towel to dry.'], 'Lay wool flat to dry. Don’t hang or tumble it.');
+  if (m.kind === 'washer' && has('dry clean only'))
+    return skip('Dry-clean-only clothes shouldn’t go in this washer.', ['Take the dry-clean-only items to a cleaner.', 'Wash the rest of the load separately.'], null);
+  if (m.kind === 'washer' && has('hand wash only'))
+    return skip('The care label says hand wash, so skip the machine for this load.', ['Use cool water and a little gentle detergent.', 'Squeeze gently; don’t wring.'], 'Lay flat or hang to dry, as the label says.');
+
   const best = bestRow(m); let set: Setting, why: string;
   if (m.kind === 'dryer') {
     let heat: Heat = best.heat;
     if ((avoid || has('Sweaters') || has('Hoodies')) && heat === 'high') heat = 'medium';
-    if (has('Delicates')) heat = 'low';
+    if (has('Delicates') || wool) heat = 'low';
     const r = rowFor(m, heat); let extra = r && r.d ? r.extra : 0;
-    if ((has('Jeans') || has('Towels') || has('Sheets')) && extra < 9) extra = 9;
+    if ((has('Jeans') || has('Towels') || has('Sheets') || full) && extra < 9) extra = 9;
+    if (small) extra = 0;
     set = { heat, extra };
-    why = `${HEAT_LABEL[heat]} ${avoid || has('Hoodies') ? 'keeps things from shrinking' : 'works best on this dryer'}.${extra ? ` The extra ${extra} min gets ${has('Jeans') ? 'the jeans' : has('Towels') ? 'the towels' : 'thick things'} dry.` : ''}`;
+    why = `${HEAT_LABEL[heat]} ${avoid || has('Hoodies') ? 'keeps things from shrinking' : 'works best on this dryer'}.${extra ? ` The extra ${extra} min gets ${has('Jeans') ? 'the jeans' : has('Towels') ? 'the towels' : full ? 'a full load' : 'thick things'} dry.` : ''}`;
   } else {
-    const heat: Heat = has('Delicates') ? 'delicate' : (has('Dark colors') || has('Jeans')) ? 'cold' : (has('Towels') || has('Sheets')) ? 'warm' : best.heat;
+    let heat: Heat = has('Delicates') || wool ? 'delicate' : (dark || bleed || has('Jeans')) ? 'cold' : (light || has('Towels') || has('Sheets')) ? 'warm' : best.heat;
+    if (avoid && heat === 'hot') heat = 'warm';
     set = { heat, extra: has('Gym clothes') ? 1 : 0 };
-    why = `${HEAT_LABEL[heat]} wash ${heat === 'cold' ? 'keeps dark colors from fading' : heat === 'delicate' ? 'is gentle on delicates' : 'handles everyday loads well'}.${set.extra ? ' An extra rinse clears detergent out of gym clothes.' : ''}`;
+    why = `${HEAT_LABEL[heat]} wash ${heat === 'cold' ? (bleed ? 'keeps new dye from running' : 'keeps dark colors from fading') : heat === 'delicate' ? 'is gentle on delicates' : 'handles everyday loads well'}.${set.extra ? ' An extra rinse clears detergent out of gym clothes.' : ''}`;
   }
   const fh: Heat = m.kind === 'dryer' ? 'high' : 'hot';
-  const faster = set.heat !== fh ? { heat: fh, extra: 0, caveat: m.kind === 'dryer' ? (has('Hoodies') || avoid ? 'may shrink hoodies' : 'harder on fabric') : 'can fade colors' } : null;
-  const TIP: Record<string, string> = { Jeans: 'Turn jeans inside out so they fade less.', Hoodies: 'Zip the hoodies and empty the pockets.', 'Gym clothes': m.kind === 'dryer' ? 'Skip dryer sheets with gym clothes. They trap smell.' : 'Wash gym clothes inside out to lift sweat.', Towels: 'Shake towels out first so they dry evenly.', Sheets: 'Dry sheets on their own so they don’t ball up.', Sweaters: 'Lay wool sweaters flat to dry instead.', Delicates: 'Put delicates in a mesh bag.', 'Dark colors': 'Turn darks inside out to keep the color.' };
-  return { ai: false, set, why, faster, steps: clothes.map(c => TIP[c]).filter(Boolean).slice(0, 3), hang: has('Gym clothes') ? 'Leggings and sports bras. Heat wears out the stretch.' : has('Sweaters') ? 'Wool sweaters. Heat shrinks wool fast.' : null };
+  const faster = set.heat !== fh && !wool && !has('Delicates') ? { heat: fh, extra: 0, caveat: m.kind === 'dryer' ? (has('Hoodies') || avoid ? 'may shrink hoodies' : 'harder on fabric') : 'can fade colors' } : null;
+  const TIP: Record<string, string> = { Jeans: 'Turn jeans inside out so they fade less.', 'T-shirts': 'Turn printed T-shirts inside out.', Hoodies: 'Zip the hoodies and empty the pockets.', 'Gym clothes': m.kind === 'dryer' ? 'Skip dryer sheets with gym clothes. They trap smell.' : 'Wash gym clothes inside out to lift sweat.', Towels: 'Shake towels out first so they dry evenly.', Sheets: 'Dry sheets on their own so they don’t ball up.', Sweaters: 'Lay wool sweaters flat to dry instead.', Delicates: 'Put delicates in a mesh bag.', 'Underwear & socks': 'Put socks in a mesh bag so they don’t go missing.' };
+  const steps = [
+    ...(bleed ? ['Wash new clothes on their own the first time.'] : []),
+    ...(dark && !bleed ? ['Turn darks inside out to keep the color.'] : []),
+    ...items.map(c => TIP[c.replace(/ \(.*\)$/, '')]).filter(Boolean),
+    ...(full && m.kind === 'dryer' ? ['Don’t overfill: leave room for the clothes to tumble.'] : []),
+  ].filter((x, i, a) => a.indexOf(x) === i).slice(0, 3);
+  const hang = has('Gym clothes') ? 'Leggings and sports bras. Heat wears out the stretch.' : wool ? 'Wool sweaters. Lay them flat to dry; heat shrinks wool fast.' : has('Sweaters') ? 'Sweaters. Lay them flat if they’re wool.' : null;
+  return { ai: false, set, why, faster, steps, hang };
 }
 
 interface AiReply { heat?: string; extra?: number | string; why?: string; faster?: { heat?: string; extra?: number | string; caveat?: string } | null; steps?: unknown[]; hang?: string | null }

@@ -549,3 +549,14 @@ button.ins-brow:hover{background:rgba(127,127,127,.1)}
 .ins-status th .pill{font-weight:500}
 .card.table > .checked,.card.table > .chips{margin-left:16px;margin-right:16px}
 .card.table > .chips{margin-bottom:12px}
+
+/* Clothes tips form: section headings, follow-up questions, "Same as last time" */
+.lf-h{font-size:15px;font-weight:600;margin:22px 0 10px}
+.lf-h span{font-weight:400;font-size:13px;opacity:.6}
+.lf-h label{cursor:default}
+.lf-follow{margin-top:10px;padding:12px 14px 14px;border-radius:22px;background:var(--glass,var(--white));box-shadow:inset 0 0 0 1px var(--glass-line,transparent);display:grid;gap:10px}
+.lf-follow>span{font-size:13px;opacity:.75}
+.lf-follow .chip{height:34px;padding:0 14px;font-size:14px}
+.lf-last{width:100%;text-align:left;margin-top:4px}
+.lf-ri{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--ub,#2774AE);color:#fff;flex:none}
+.inputbox.lf-input{margin-top:0}

@@ -219,3 +219,6 @@ export function addMachine(roomId: string, kind: Kind, num: number, loc: string)
   S.machines.push({ id, room: roomId, kind, num, code: id, status: 'free', loc: loc || 'Main row', stack: null, rows: emptyRows(kind), reports: [], issue: null, note: '', loads2w: 0, updatedAt: now(), endsAt: null });
   return true;
 }
+
+/** Saves the clothes-tips answers for "Same as last time". */
+export function rememberLoadForm(f: import('./loadform').LoadForm) { S.lastLoadForm = { ...f, clothes: [...f.clothes], care: [...f.care] }; emit(); }

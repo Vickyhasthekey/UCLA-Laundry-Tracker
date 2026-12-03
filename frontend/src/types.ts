@@ -142,6 +142,8 @@ export interface State {
   preset?: Record<string, Setting>;
   myReports?: string[];
   lastClothes?: string[];
+  /** The last answers on the clothes-tips form, for "Same as last time". */
+  lastLoadForm?: import('./lib/loadform').LoadForm;
   demoNotice?: boolean;
 }
 
