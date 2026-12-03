@@ -7,6 +7,7 @@ import { byId, canStart, handParts, mName, rowFor, settingText, shortSetting } f
 import { tips, type Tips } from '../lib/tips';
 import { CARE, CLOTHES, COLORS, DELICATE, MAX_NOTE, SIZES, SWEATER, canAsk, emptyForm, summary, toRequest, type LoadForm } from '../lib/loadform';
 import * as A from '../lib/actions';
+import { HEAT_LABEL } from '../data/sample';
 import { Screen } from './Screen';
 import type { Machine } from '../types';
 
@@ -81,19 +82,42 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
   return <Screen pb={40}>{head}<SuggestionDetails m={m} res={res} /></Screen>;
 }
 
+/** Where a live suggestion comes from, with this machine's student reports for that setting when there are any. */
+function liveSource(m: Machine, res: Tips, row: ReturnType<typeof rowFor>) {
+  if (res.airDry) return 'AI suggestion from Amazon Bedrock.';
+  const setting = HEAT_LABEL[res.set.heat];
+  return row && row.d
+    ? `AI suggestion from Amazon Bedrock · students say ${setting} worked ${row.n} of ${row.d} times on ${mName(m)}.`
+    : `AI suggestion from Amazon Bedrock · no student reports for ${setting} on ${mName(m)} yet.`;
+}
+
 export function SuggestionDetails({ m, res }: { m: Machine; res: Tips }) {
   const [main, circ] = handParts(m.kind, res.set), row = rowFor(m, res.set.heat), fr = res.faster && rowFor(m, res.faster.heat);
+  // Pre-filled with the last cycle time used on this machine, so most people just tap Start.
+  const [minutes, setMinutes] = useState(() => String(S.durations?.[m.id] ?? 30));
+  const startable = canStart(m) && !res.airDry, base = Number(minutes), extra = m.kind === 'dryer' ? res.set.extra : 0;
+  const total = Number.isInteger(base) && base >= 1 && base <= 180 ? base + extra : null;
   return (
     <>
-      <div className="px mt12"><HandNote main={res.airDry ? 'Skip this machine' : main} circ={res.airDry ? 'Special care needed' : circ} note={m.live ? 'Suggested care for your load' : row && row.d ? `worked ${row.n} of ${row.d} times here` : 'few reports yet'} /></div>
+      <div className="px mt12"><HandNote main={res.airDry ? 'Skip this machine' : main} circ={res.airDry ? 'Special care needed' : circ} note={res.airDry ? 'Suggested care for your load' : row && row.d ? `worked ${row.n} of ${row.d} times here` : m.live ? 'Suggested care for your load' : 'few reports yet'} /></div>
       <p className="body px24">{res.why}</p>
       {res.faster ? <div className="px"><div className="card fast"><span><em>Faster</em><b>{settingText(m.kind, res.faster)}</b></span><span className="fr"><b>{fr && fr.d ? `${fr.n}/${fr.d}` : ''}</b><em className="coral-t">{res.faster.caveat}</em></span></div></div> : null}
       {res.steps.length ? <><h3 className="h3 px24 mt24">Before you start</h3><ol className="steps">{res.steps.map(s => <li key={s}>{s}</li>)}</ol></> : null}
       {res.hang ? <div className="px mt16"><div className="card blue hang"><b>{m.live ? 'Separate care' : 'Hang to dry'}</b><span>{res.hang}</span></div></div> : null}
       {m.live ? <p className="sm muted px24">Reminder: follow the clothing care label and machine instructions.</p> : null}
-      <p className="src px24">{I('sparkles', 14)}<span>{m.live ? 'AI suggestions from Amazon Bedrock · no machine-specific success data.' : res.ai ? `AI tips · setting from student reports on ${mName(m)}` : `Tips from student reports on ${mName(m)}`}</span></p>
+      <p className="src px24">{I('sparkles', 14)}<span>{m.live ? liveSource(m, res, row) : res.ai ? `AI tips · setting from student reports on ${mName(m)}` : `Tips from student reports on ${mName(m)}`}</span></p>
+      {startable && m.live ? <div className="px tip-timer">
+        <label className="lf-h" htmlFor="tip-min">{m.kind === 'dryer' ? 'Cycle time on the dryer' : 'Cycle time on the washer'}</label>
+        <div className="tip-min">
+          <IconBtn icon="minus" label="5 minutes less" onClick={() => setMinutes(String(Math.max(1, (parseInt(minutes, 10) || 0) - 5)))} />
+          <span className="tip-field"><input id="tip-min" type="number" inputMode="numeric" min={1} max={180} value={minutes} onChange={e => setMinutes(e.target.value)} /><em>min</em></span>
+          <IconBtn icon="plus" label="5 minutes more" onClick={() => setMinutes(String(Math.min(180, (parseInt(minutes, 10) || 0) + 5)))} />
+        </div>
+        <p className="sm muted m0">{extra ? `Use the time shown on the machine. The ${extra} extra minutes are added, so the timer runs ${total ?? '–'} min.` : 'Use the time shown on the machine.'}</p>
+      </div> : null}
       <div className="px stack10 mt16">
-        <Btn icon="timer" full disabled={!canStart(m) || !!res.airDry} onClick={() => A.chooseSuggestedSetting(m, res.set)}>{res.airDry ? 'Special care · no machine timer' : !canStart(m) ? 'Timer unavailable for this machine' : m.live ? 'Use this setting · choose timer duration' : `Start timer · ${shortSetting(m.kind, res.set)}`}</Btn>
+        <Btn icon="timer" full disabled={!startable || (m.live && total === null)} onClick={() => m.live ? A.startLoad(m, res.set, base) : A.chooseSuggestedSetting(m, res.set)}>{res.airDry ? 'Special care · no machine timer' : !canStart(m) ? 'Timer unavailable for this machine' : m.live ? (total ? `Start ${total}-min timer · ${shortSetting(m.kind, res.set)}` : 'Enter the cycle time') : `Start timer · ${shortSetting(m.kind, res.set)}`}</Btn>
+        {m.live && startable ? <Btn kind="grey" full onClick={() => A.chooseSuggestedSetting(m, res.set)}>Change the setting first</Btn> : null}
         <Btn kind="grey" full onClick={back}>Ask about other clothes</Btn>
       </div>
     </>

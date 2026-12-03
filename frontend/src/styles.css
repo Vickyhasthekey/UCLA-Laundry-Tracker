@@ -560,3 +560,12 @@ button.ins-brow:hover{background:rgba(127,127,127,.1)}
 .lf-last{width:100%;text-align:left;margin-top:4px}
 .lf-ri{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--ub,#2774AE);color:#fff;flex:none}
 .inputbox.lf-input{margin-top:0}
+.tip-timer{display:grid;gap:8px;margin-top:20px}
+.tip-timer .lf-h{margin:0;padding:0 8px}
+.tip-timer>p{padding:0 8px}
+.tip-min{display:flex;align-items:center;gap:10px}
+.tip-field{flex:1;display:flex;align-items:baseline;justify-content:center;gap:6px;height:56px;border-radius:20px;background:var(--white);color:inherit}
+.tip-field input{width:3.2ch;border:0;background:none;color:inherit;font:600 28px/56px var(--font);text-align:right;outline:none;-moz-appearance:textfield}
+.tip-field input::-webkit-outer-spin-button,.tip-field input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.tip-field:focus-within{box-shadow:0 0 0 3px var(--yellow)}
+.tip-field em{font-size:15px;opacity:.6}

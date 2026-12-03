@@ -22,7 +22,8 @@ describe('machine page restrictions with live data',()=>{
   expect(html.match(/Reminder: follow the clothing care label and machine instructions\./g)).toHaveLength(1);
   expect(html).not.toContain('Check the care label');expect(html).not.toContain('General guidance · follow the clothing care label');
   expect(html).not.toContain('Air dry these items');expect(html).toContain(airDry?'Skip this machine':'Cold wash');
-  expect(html).toContain(airDry?'Special care · no machine timer':'Use this setting · choose timer duration');
+  expect(html).toContain(airDry?'Special care · no machine timer':'Start 30-min timer · Cold');
+  if(!airDry){expect(html).toContain('Cycle time on the washer');expect(html).toContain('Change the setting first');}
  });
  it('keeps AI accessible and explains a broken machine timer restriction',async()=>{
   const {m}=await setup();m.status='out';

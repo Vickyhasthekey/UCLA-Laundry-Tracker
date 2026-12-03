@@ -140,6 +140,8 @@ export interface State {
   onboarded?: boolean;
   webHome?: string;
   preset?: Record<string, Setting>;
+  /** Last timer duration (base minutes) used on each machine, to pre-fill the next timer. */
+  durations?: Record<string, number>;
   myReports?: string[];
   lastClothes?: string[];
   /** The last answers on the clothes-tips form, for "Same as last time". */

@@ -74,3 +74,37 @@ describe('the form', () => {
     expect(html).toContain('Same as last time'); expect(html).toContain('Jeans · Darks · Full load');
   });
 });
+
+describe('AI result source line', () => {
+  beforeEach(() => { vi.resetModules(); vi.stubEnv('VITE_API_BASE_URL', ''); vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} }); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  const res = { ai: true, set: { heat: 'cold' as const, extra: 0 }, why: 'Cold suits this load.', faster: null, steps: [], hang: null };
+  it('uses this machine’s student reports for the suggested setting, or says there are none', async () => {
+    const { S } = await import('../src/store'), { SuggestionDetails } = await import('../src/student/Tips');
+    const w = S.machines.find(m => m.kind === 'washer')!;
+    const withData = { ...w, live: true, rows: w.rows.map(r => r.heat === 'cold' ? { ...r, n: 4, d: 5 } : r) };
+    const html = renderToStaticMarkup(createElement(SuggestionDetails, { m: withData, res }));
+    expect(html).toContain('worked 4 of 5 times on'); expect(html).not.toContain('no machine-specific');
+    const none = { ...w, live: true, rows: w.rows.map(r => ({ ...r, n: 0, d: 0 })) };
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m: none, res }))).toContain('no student reports for');
+  });
+});
+
+describe('start the timer from the AI result', () => {
+  beforeEach(() => { vi.resetModules(); vi.stubEnv('VITE_API_BASE_URL', ''); vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} }); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  it('starts with the suggested setting and remembers the cycle time for next time', async () => {
+    const { S } = await import('../src/store'), A = await import('../src/lib/actions'), { SuggestionDetails } = await import('../src/student/Tips');
+    const base = S.machines.find(m => m.kind === 'dryer')!;
+    const m = { ...base, id: 'hs-13', live: true, status: 'unknown' as const, mine: null, endsAt: null };
+    S.machines = [...S.machines.filter(x => x.id !== m.id), m]; S.loads = [];
+    const res = { ai: true, set: { heat: 'low' as const, extra: 9 }, why: 'Low heat for towels.', faster: null, steps: [], hang: null };
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m, res }))).toContain('Start 39-min timer · Low · +9 min');
+    await A.startLoad(m, res.set, 42);
+    expect(S.loads[0]).toMatchObject({ machineId: 'hs-13', setting: { heat: 'low', extra: 9 } });
+    expect(Math.round((S.loads[0].endsAt - S.loads[0].startedAt) / 60e3)).toBe(51);
+    expect(S.durations?.['hs-13']).toBe(42);
+    S.loads = []; const fresh = { ...m, mine: null };
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m: fresh, res }))).toContain('Start 51-min timer');
+  });
+});

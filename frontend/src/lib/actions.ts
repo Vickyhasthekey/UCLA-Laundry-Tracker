@@ -29,7 +29,7 @@ export async function startLoad(m: Machine, setting: Setting, durationMinutes?: 
   if (m.live && (!Number.isInteger(extraMinutes) || extraMinutes < 0 || durationMinutes! + extraMinutes > 240)) { toast('Choose valid extra minutes; the timer limit is 240 minutes.'); return; }
   let id = 'L' + now(), t = now();
   let endsAt = t + (BASE_MIN[m.kind] + (m.kind === 'dryer' ? setting.extra : setting.extra * 6)) * M;
-  if (m.live) { id = crypto.randomUUID(); endsAt = t + (durationMinutes! + extraMinutes) * M; }
+  if (m.live) { id = crypto.randomUUID(); endsAt = t + (durationMinutes! + extraMinutes) * M; S.durations = { ...(S.durations || {}), [m.id]: durationMinutes! }; }
   const load: Load = { id, machineId: m.id, kind: m.kind, setting: { ...setting }, startedAt: t, endsAt, done: false, previousStatus: m.status, ping: S.prefs.cycleDone, ...(S.source === 'live' ? { scope: API_BASE } : {}) };
   S.loads.unshift(load);
   Object.assign(m, { ...(m.live ? {} : { status: 'inuse' }), mine: load.id, startedAt: t, endsAt, updatedAt: t });
