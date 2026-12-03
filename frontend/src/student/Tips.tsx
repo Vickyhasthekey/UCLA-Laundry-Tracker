@@ -22,10 +22,10 @@ export function Helper({ id }: { id: string }) {
       <div className="topbar"><div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{mName(m)}</span></div></div>
       <h1 className="title48">What’s in<br />this load?</h1>
       <div className="inputbox"><textarea rows={2} maxLength={140} placeholder="e.g. new black jeans, wool sweater" aria-label="Describe your load" value={txt} onChange={e => setTxt(e.target.value)} /></div>
-      {m.live ? <p className="sm muted px24">Your clothing details are sent to Amazon Bedrock for AI guidance. Don’t include personal information. Always check the care label.</p> : null}
+      {m.live ? <p className="sm muted px24">Your clothing details are sent to Amazon Bedrock for AI guidance. Don’t include personal information.</p> : null}
       <p className="sm muted px24 mt24">Or tap what you have</p>
       <div className="chips px">{CLOTHES.map(c => <Chip key={c} sel={sel.includes(c)} onClick={() => tog(c)}>{c}</Chip>)}</div>
-      <div className="px mt16"><div className="trow grey"><span className="tcol"><b>Avoid shrinking</b><em>Lower heat when it still dries here</em></span><Toggle on={avoid} label="Avoid shrinking" onClick={() => setAvoid(!avoid)} /></div></div>
+      <div className="px mt16"><div className="trow grey"><span className="tcol"><b>Avoid shrinking</b><em>Prefer lower temperatures when suitable</em></span><Toggle on={avoid} label="Avoid shrinking" onClick={() => setAvoid(!avoid)} /></div></div>
     </Screen>
   );
 }
@@ -52,14 +52,15 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
   const [main, circ] = handParts(m.kind, res.set), row = rowFor(m, res.set.heat), fr = res.faster && rowFor(m, res.faster.heat);
   return (
     <Screen pb={40}>{head}
-      <div className="px mt12"><HandNote main={m.live && res.airDry ? 'Air dry' : main} circ={m.live && res.airDry ? 'Check the care label' : circ} note={m.live ? 'General guidance · follow the clothing care label' : row && row.d ? `worked ${row.n} of ${row.d} times here` : 'few reports yet'} /></div>
+      <div className="px mt12"><HandNote main={m.live && res.airDry ? 'Skip this machine' : main} circ={m.live && res.airDry ? 'Special care needed' : circ} note={m.live ? 'Suggested care for your load' : row && row.d ? `worked ${row.n} of ${row.d} times here` : 'few reports yet'} /></div>
       <p className="body px24">{res.why}</p>
       {res.faster ? <div className="px"><div className="card fast"><span><em>Faster</em><b>{settingText(m.kind, res.faster)}</b></span><span className="fr"><b>{fr && fr.d ? `${fr.n}/${fr.d}` : ''}</b><em className="coral-t">{res.faster.caveat}</em></span></div></div> : null}
       {res.steps.length ? <><h3 className="h3 px24 mt24">Before you start</h3><ol className="steps">{res.steps.map(s => <li key={s}>{s}</li>)}</ol></> : null}
-      {res.hang ? <div className="px mt16"><div className="card blue hang"><b>{m.live ? 'Air drying' : 'Hang to dry'}</b><span>{res.hang}</span></div></div> : null}
-      <p className="src px24">{I('sparkles', 14)}<span>{m.live ? 'AI suggestions from Amazon Bedrock · no machine-specific success data. Clothing care labels take priority.' : res.ai ? `AI tips · setting from student reports on ${mName(m)}` : `Tips from student reports on ${mName(m)}`}</span></p>
+      {res.hang ? <div className="px mt16"><div className="card blue hang"><b>{m.live ? 'Separate care' : 'Hang to dry'}</b><span>{res.hang}</span></div></div> : null}
+      {m.live ? <p className="sm muted px24">Reminder: follow the clothing care label and machine instructions.</p> : null}
+      <p className="src px24">{I('sparkles', 14)}<span>{m.live ? 'AI suggestions from Amazon Bedrock · no machine-specific success data.' : res.ai ? `AI tips · setting from student reports on ${mName(m)}` : `Tips from student reports on ${mName(m)}`}</span></p>
       <div className="px stack10 mt16">
-        <Btn icon="timer" full disabled={!canStart(m) || !!res.airDry} onClick={() => A.chooseSuggestedSetting(m, res.set)}>{res.airDry ? 'Air dry these items · no machine timer' : m.live ? 'Use this setting · choose timer duration' : canStart(m) ? `Start timer · ${shortSetting(m.kind, res.set)}` : `${mName(m)} isn’t free right now`}</Btn>
+        <Btn icon="timer" full disabled={!canStart(m) || !!res.airDry} onClick={() => A.chooseSuggestedSetting(m, res.set)}>{res.airDry ? 'Special care · no machine timer' : !canStart(m) ? 'Timer unavailable for this machine' : m.live ? 'Use this setting · choose timer duration' : `Start timer · ${shortSetting(m.kind, res.set)}`}</Btn>
         <Btn kind="grey" full onClick={back}>Ask about other clothes</Btn>
       </div>
     </Screen>
