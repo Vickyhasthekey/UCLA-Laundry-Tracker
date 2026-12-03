@@ -76,6 +76,8 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   // Runs again when API data replaces the sample machine (e.g. a QR link opened before it loaded).
   useEffect(() => { if (!live) return; refreshMachine(id); const roomId = byId(id)?.room; if (!roomId) return; refreshAvailability(roomId); const t = setInterval(() => refreshAvailability(roomId), 60e3); return () => clearInterval(t); }, [id, live]);
   if (!m) return <Screen><div className="topbar"><IconBtn icon="chevron-left" label="Back" onClick={back} /></div><p className="px24">This machine isn’t here anymore.</p></Screen>;
+  const baseMinutes = Number(minutes), extraMinutes = m.kind === 'dryer' ? set.extra : 0;
+  const totalMinutes = Number.isInteger(baseMinutes) && baseMinutes >= 1 && baseMinutes <= 180 ? baseMinutes + extraMinutes : null;
   const displayed = inventoryView(m);
   const [lead, rest] = sentence(displayed), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
   const doneLoad = S.loads.find(l => l.machineId === id && l.done);
@@ -94,7 +96,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       <div className="sec-head"><h3>{live ? 'Choose a setting:' : 'Best setting:'}</h3><span className="sm muted">{live ? 'Not a recommendation' : `${total} reports`}</span></div>
       <p className="sm muted px8">{live ? 'Check the machine and clothing care labels' : 'Most loads'}</p>
       <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Use Clothes tips for AI guidance; check the care label first' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />
-      {startable && live ? <div className="px24 mt16"><label htmlFor="timer-duration"><b>Timer duration (minutes)</b></label><input id="timer-duration" type="number" min="1" max="180" step="1" value={minutes} onChange={e => setMinutes(e.target.value)} style={{ width: '100%', padding: 12, marginTop: 8, borderRadius: 12, border: '1px solid #aaa', font: 'inherit' }} /><p className="sm muted">Enter the total cycle time, including any extra minutes, shown on your machine. Saved in this browser.</p></div> : null}
+      {startable && live ? <div className="px24 mt16"><label htmlFor="timer-duration"><b>{m.kind === 'dryer' ? 'Base cycle time (minutes)' : 'Timer duration (minutes)'}</b></label><input id="timer-duration" type="number" min="1" max="180" step="1" value={minutes} onChange={e => setMinutes(e.target.value)} style={{ width: '100%', padding: 12, marginTop: 8, borderRadius: 12, border: '1px solid #aaa', font: 'inherit' }} /><p className="sm muted">{m.kind === 'dryer' ? 'Enter the base cycle time shown on your machine. Extra minutes selected below are added automatically.' : 'Enter the cycle time shown on your machine. Saved in this browser.'}</p>{totalMinutes !== null ? <p className="sm"><b>Total timer: {totalMinutes} min</b>{extraMinutes ? ` (${baseMinutes} + ${extraMinutes} extra)` : null}</p> : null}</div> : null}
       {startable ? <Dial personal={live} kind={m.kind} set={set} onSet={setSet} onStart={() => { if (S.preset) delete S.preset[id]; A.startLoad(m, set, live ? Number(minutes) : undefined); }} /> : null}
       <WhatWorked m={m} />
     </section>

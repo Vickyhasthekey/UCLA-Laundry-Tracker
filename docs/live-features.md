@@ -8,7 +8,9 @@ features directly from its map: see [Hedrick integration](hedrick-integration.md
 ## Personal timers
 
 Choose a machine, choose a setting, enter the duration shown on the physical
-machine (1–180 minutes), and tap **Start timer**. Start the machine yourself.
+machine (1–180 base minutes), and tap **Start timer**. For dryers, selected
+extra minutes are added automatically: 30 base + 9 extra starts a 39-minute
+timer. The total is shown before starting. Start the machine yourself.
 The timer uses an absolute end timestamp saved in this browser, survives reload,
 and supports cancellation and extensions up to 240 total minutes.
 

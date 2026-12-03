@@ -6,9 +6,9 @@ beforeEach(()=>{
  vi.stubGlobal('localStorage',{getItem:()=>null,setItem:vi.fn()});
 });
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
-async function setup() {
+async function setup(kind: 'washer' | 'dryer' = 'washer') {
  const {S}=await import('../src/store');
- const m={...S.machines[0],id:'rw15',code:'rw15',room:'r-demo',kind:'washer' as const,live:true,status:'unknown' as const,mine:null,availability:'unknown' as const};
+ const m={...S.machines[0],id:'rw15',code:'rw15',room:'r-demo',kind,live:true,status:'unknown' as const,mine:null,availability:'unknown' as const};
  S.source='live';S.clock=0;S.machines=[m];S.loads=[];
  return {S,m,A:await import('../src/lib/actions')};
 }
@@ -19,6 +19,18 @@ describe('personal timers and live features',()=>{
   expect(m.status).toBe('unknown');expect(m.availability).toBe('unknown');expect(m.mine).toBe(S.loads[0].id);
   expect(S.loads[0].scope).toBe('https://api.example.test');expect(fetchMock).not.toHaveBeenCalled();
   await A.startLoad(m,{heat:'cold',extra:0},12);expect(S.loads).toHaveLength(1);
+ });
+ it.each([0,9,18,27])('adds %s selected extra minutes to a 30-minute dryer timer',async(extra)=>{
+  const {S,m,A}=await setup('dryer');
+  await A.startLoad(m,{heat:'medium',extra},30);
+  const load=S.loads[0];expect(load.endsAt-load.startedAt).toBe((30+extra)*60000);expect(load.setting.extra).toBe(extra);
+  expect(m.endsAt).toBe(load.endsAt);expect(fetchMock).not.toHaveBeenCalled();
+  A.addTime(load,9);expect(load.endsAt-load.startedAt).toBe((39+extra)*60000);expect(load.setting.extra).toBe(extra+9);
+ });
+ it('rejects invalid extra minutes before starting a timer',async()=>{
+  const {S,m,A}=await setup('dryer');
+  for(const extra of [-9,NaN,Infinity,0.5,240]) await A.startLoad(m,{heat:'medium',extra},30);
+  expect(S.loads).toHaveLength(0);
  });
  it('persists a timer before an immediate reload can discard it',async()=>{
   const saved=new Map<string,string>();vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key)||null,setItem:(key:string,value:string)=>saved.set(key,value)});

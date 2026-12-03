@@ -24,9 +24,11 @@ export function toggleDemoNotice() { S.demoNotice = !S.demoNotice; emit(); persi
 export async function startLoad(m: Machine, setting: Setting, durationMinutes?: number) {
   if (S.loads.some(l => l.machineId === m.id && !l.done)) { toast('A timer is already running for this machine.'); return; }
   if (m.live && (!Number.isInteger(durationMinutes) || durationMinutes! < 1 || durationMinutes! > 180)) { toast('Enter a timer duration from 1 to 180 minutes.'); return; }
+  const extraMinutes = m.kind === 'dryer' ? setting.extra : 0;
+  if (m.live && (!Number.isInteger(extraMinutes) || extraMinutes < 0 || durationMinutes! + extraMinutes > 240)) { toast('Choose valid extra minutes; the timer limit is 240 minutes.'); return; }
   let id = 'L' + now(), t = now();
   let endsAt = t + (BASE_MIN[m.kind] + (m.kind === 'dryer' ? setting.extra : setting.extra * 6)) * M;
-  if (m.live) { id = crypto.randomUUID(); endsAt = t + durationMinutes! * M; }
+  if (m.live) { id = crypto.randomUUID(); endsAt = t + (durationMinutes! + extraMinutes) * M; }
   const load: Load = { id, machineId: m.id, kind: m.kind, setting: { ...setting }, startedAt: t, endsAt, done: false, previousStatus: m.status, ping: S.prefs.cycleDone, ...(S.source === 'live' ? { scope: API_BASE } : {}) };
   S.loads.unshift(load);
   Object.assign(m, { ...(m.live ? {} : { status: 'inuse' }), mine: load.id, startedAt: t, endsAt, updatedAt: t });
