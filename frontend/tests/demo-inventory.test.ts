@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Machine } from '../src/types';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 const fetchMock=vi.fn();
 beforeEach(()=>{
  vi.resetModules();vi.stubEnv('VITE_API_BASE_URL','https://api.example.test');
@@ -13,6 +15,22 @@ async function setup(number=12) {
  return {S,m};
 }
 describe('demo inventory presentation',()=>{
+ it.each([false,true])('keeps AI accessible and explains a broken machine timer restriction (demo=%s)',async(demo)=>{
+  const {S,m}=await setup();S.demoNotice=demo;m.status='out';
+  const {MachinePage}=await import('../src/student/MachinePage');
+  const html=renderToStaticMarkup(createElement(MachinePage,{id:m.id}));
+  expect(html).toContain('Clothes tips (AI)');expect(html).toContain('shared reports mark this machine as out of order.');
+  expect(html).not.toContain('id="timer-duration"');
+  expect(html.includes('Demo colors do not change its shared status.')).toBe(demo);
+  expect(m.status).toBe('out');expect(fetchMock).not.toHaveBeenCalled();
+ });
+ it.each(['in_use','out_of_service'] as const)('keeps AI accessible and explains WASH %s restrictions in demo mode',async(availability)=>{
+  const {S,m}=await setup();S.demoNotice=true;m.availability=availability;
+  const {MachinePage}=await import('../src/student/MachinePage');
+  const html=renderToStaticMarkup(createElement(MachinePage,{id:m.id}));
+  expect(html).toContain('Clothes tips (AI)');expect(html).toContain(availability==='in_use'?'WASH marks this machine as in use.':'WASH marks this machine as out of service.');
+  expect(html).not.toContain('id="timer-duration"');
+ });
  it('uses the original colored states while preserving API IDs and live features',async()=>{
   const {S,m}=await setup();const {inventoryView}=await import('../src/lib/demo-inventory');
   expect(inventoryView(m)).toBe(m);S.demoNotice=true;

@@ -129,7 +129,7 @@ export async function refreshRoom(roomId: string) {
     const d = await api.room(roomId);
     const prev = new Map(S.machines.filter(m => m.live && m.room === roomId).map(m => [m.id, m]));
     S.machines = [...S.machines.filter(m => m.room !== roomId), ...d.machines.map(a => fromSummary(a, roomId, prev.get(a.id)))];
-    await refreshAvailability(roomId); emit();
+    await refreshAvailability(roomId); UI.live.error = undefined; emit();
   } catch (error) { UI.live.error = 'Could not refresh room: ' + message(error); emit(); }
 }
 

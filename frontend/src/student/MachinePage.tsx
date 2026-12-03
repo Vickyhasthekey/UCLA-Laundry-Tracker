@@ -89,13 +89,14 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
     acts.push(<Btn key="notify" kind={watching ? 'black' : 'grey'} icon="bell" onClick={notify}>{watching ? 'We’ll ping you' : 'Notify me'}</Btn>);
     acts.push(<Btn key="find" icon="search" onClick={() => findFree(m)}>Find a free {m.kind}</Btn>);
   } else if (m.status === 'out') acts.push(<Btn key="notify" icon="bell" disabled={live} onClick={notify}>{live ? 'Alerts · coming later' : watching ? 'We’ll ping you when fixed' : 'Notify me when fixed'}</Btn>);
-  if (startable) acts.push(<Btn key="tips" kind="grey" icon="sparkles" onClick={() => go('helper', { id })}>{m.live ? 'Clothes tips (AI)' : 'Clothes tips · demo'}</Btn>);
+  acts.push(<Btn key="tips" kind="grey" icon="sparkles" onClick={() => go('helper', { id })}>{m.live ? 'Clothes tips (AI)' : 'Clothes tips · demo'}</Btn>);
   acts.push(<Btn key="report" kind="grey" icon="flag" onClick={() => go('report', { id })}>Report</Btn>);
   const bestSec = (
     <section className="sec" key="best">
       <div className="sec-head"><h3>{live ? 'Choose a setting:' : 'Best setting:'}</h3><span className="sm muted">{live ? 'Not a recommendation' : `${total} reports`}</span></div>
       <p className="sm muted px8">{live ? 'Check the machine and clothing care labels' : 'Most loads'}</p>
       <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Use Clothes tips for AI guidance; check the care label first' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />
+      {live && !startable && !m.mine ? <p className="sm px24">Personal timer unavailable: {m.availability === 'in_use' ? 'WASH marks this machine as in use.' : m.availability === 'out_of_service' ? 'WASH marks this machine as out of service.' : m.status === 'out' ? 'shared reports mark this machine as out of order.' : 'this machine is in use.'} {displayed.demoInventory ? 'Demo colors do not change its shared status. ' : ''}You can still get AI clothing tips.</p> : null}
       {startable && live ? <div className="px24 mt16"><label htmlFor="timer-duration"><b>{m.kind === 'dryer' ? 'Base cycle time (minutes)' : 'Timer duration (minutes)'}</b></label><input id="timer-duration" type="number" min="1" max="180" step="1" value={minutes} onChange={e => setMinutes(e.target.value)} style={{ width: '100%', padding: 12, marginTop: 8, borderRadius: 12, border: '1px solid #aaa', font: 'inherit' }} /><p className="sm muted">{m.kind === 'dryer' ? 'Enter the base cycle time shown on your machine. Extra minutes selected below are added automatically.' : 'Enter the cycle time shown on your machine. Saved in this browser.'}</p>{totalMinutes !== null ? <p className="sm"><b>Total timer: {totalMinutes} min</b>{extraMinutes ? ` (${baseMinutes} + ${extraMinutes} extra)` : null}</p> : null}</div> : null}
       {startable ? <Dial personal={live} kind={m.kind} set={set} onSet={setSet} onStart={() => { if (S.preset) delete S.preset[id]; A.startLoad(m, set, live ? Number(minutes) : undefined); }} /> : null}
       <WhatWorked m={m} />

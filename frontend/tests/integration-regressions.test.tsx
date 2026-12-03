@@ -6,7 +6,7 @@ const fetchMock = vi.fn();
 let saved: Map<string,string>;
 beforeEach(() => {
  vi.resetModules(); vi.useFakeTimers(); vi.stubEnv('VITE_API_BASE_URL','https://api.example.test');
- saved = new Map(); vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key)||null,setItem:(key:string,value:string)=>saved.set(key,value)});
+ saved = new Map(); vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key)||null,setItem:(key:string,value:string)=>saved.set(key,value),removeItem:(key:string)=>saved.delete(key)});
  vi.stubGlobal('fetch',fetchMock); fetchMock.mockReset();
 });
 afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();});
@@ -20,6 +20,24 @@ async function setup(live=true) {
  return {S,m,A:await import('../src/lib/actions')};
 }
 describe('reviewed frontend regressions stay fixed',()=>{
+ it('reset removes personal timers and machine references immediately while preserving shared health',async()=>{
+  const {m,A}=await setup();await A.startLoad(m,{heat:'cold',extra:0},10);
+  const store=await import('../src/store');store.resetAll();
+  expect(store.S.loads).toHaveLength(0);
+  expect(store.S.machines[0]).toMatchObject({id:m.id,status:'caution',mine:null,startedAt:null,endsAt:null});
+  const {canStart}=await import('../src/lib/machines');expect(canStart(store.S.machines[0])).toBe(true);
+  const persisted=JSON.parse(saved.get('laundry-tracker-v5')!);
+  expect(persisted.loads).toHaveLength(0);expect(persisted.machines[0].mine).toBe(null);
+  expect(fetchMock).not.toHaveBeenCalled();
+ });
+ it('clears a failed refresh message after a successful room retry',async()=>{
+  await setup();const {UI}=await import('../src/store');UI.live={state:'ok'};
+  const {api,ApiError}=await import('../src/lib/api');
+  const roomCall=vi.spyOn(api,'room').mockRejectedValueOnce(new ApiError(503,'Please retry.')).mockResolvedValue({machines:[]} as Awaited<ReturnType<typeof api.room>>);
+  fetchMock.mockImplementation(()=>Promise.resolve(new Response(JSON.stringify({state:'not_configured',machines:{},fetchedAt:null}))));
+  const {refreshRoom}=await import('../src/lib/live');await refreshRoom('r-demo');expect(UI.live.error).toContain('Please retry.');
+  await refreshRoom('r-demo');expect(UI.live.error).toBeUndefined();expect(UI.live.state).toBe('ok');roomCall.mockRestore();
+ });
  it('Same on a successful report cannot submit a false problem',async()=>{
   const {m,A}=await setup(); await A.sameHere(m,{id:'success',kind:'worked',text:'Worked · Cold',at:Date.now(),same:0,mine:false});
   expect(fetchMock).not.toHaveBeenCalled();

@@ -52,11 +52,16 @@ export function resetAll() {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
   const live = S.source === 'live' ? { rooms: S.liveRooms, machines: S.machines } : null;
   S = seed(Date.now());
-  if (live) { S.liveRooms = live.rooms; S.machines = live.machines; S.source = 'live'; S.viewRoom = live.rooms[0]?.id || S.viewRoom; }
+  if (live) {
+    S.liveRooms = live.rooms;
+    S.machines = live.machines.map(m => m.mine ? { ...m, mine: null, startedAt: null, endsAt: null } : m);
+    S.source = 'live'; S.viewRoom = live.rooms[0]?.id || S.viewRoom;
+  }
   UI.app = { tab: 'room', stack: [] }; UI.web = { stack: [], room: UI.web.room };
   UI.sheet = UI.pop = UI.lock = UI.banner = UI.modal = null;
   UI.admin = { page: 'inbox', tab: 'All', room: S.viewRoom, pageNo: 0 };
   toast('Demo reset');
+  persistState();
 }
 
 // ---------- screen helpers ----------
