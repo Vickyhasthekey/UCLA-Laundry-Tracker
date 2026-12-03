@@ -164,7 +164,7 @@ export type InfoTopic = 'refund' | 'wash';
 
 export interface SheetState { type: SheetType; forHome?: boolean; loadId?: string; topic?: InfoTopic; id?: string }
 
-export type AdminPage = 'inbox' | 'report' | 'rooms';
+export type AdminPage = 'inbox' | 'report' | 'rooms' | 'insights';
 
 export interface UIState {
   surface: Surface;
@@ -175,7 +175,7 @@ export interface UIState {
   toast: { msg: string; id: number } | null;
   lock: { loadId: string } | null;
   banner: (Notice & { id: number }) | null;
-  admin: { page: AdminPage; tab: string; room: string; pageNo: number; reportId?: string };
+  admin: { page: AdminPage; tab: string; room: string; pageNo: number; reportId?: string; inboxRoom?: string; mfilter?: string; range?: number; insRoom?: string };
   modal: { type: 'edit' | 'add' | 'qr'; id?: string } | null;
   live: { state: 'off' | 'loading' | 'ok' | 'error'; error?: string; machines?: number };
 }

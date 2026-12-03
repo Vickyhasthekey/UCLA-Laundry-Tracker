@@ -74,7 +74,7 @@ describe('staff actions', () => {
     expect(calls()).toContain('PATCH /admin/machines/hs-13');
     expect(JSON.parse(String((fetchMock.mock.calls.find(c => String(c[0]).endsWith('/admin/machines/hs-13'))![1] as RequestInit).body))).toEqual({ staffStatus: 'out_of_order', staffNote: 'Technician coming Thursday' });
     expect(JSON.parse(String((fetchMock.mock.calls.find(c => String(c[0]).endsWith('/admin/reports/a'))![1] as RequestInit).body))).toEqual({ adminStatus: 'sent_to_wash' });
-    expect(calls()).toContain('GET /admin/reports?days=14'); // inbox reloaded
+    expect(calls()).toContain('GET /admin/reports?days=30'); // inbox reloaded
   });
 
   it('"Use student reports" clears the staff status and note', async () => {

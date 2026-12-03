@@ -6,6 +6,7 @@ import { ApiError } from '../lib/transport';
 import { describeReport } from '../lib/reporting-api';
 import { refreshRoom } from '../lib/live';
 import { staff, type MachineEdit, type ReportAdminStatus, type StaffReport, type StaffStatus } from '../lib/staff';
+import { FEED_DAYS, problemLabel, type Fact } from '../lib/insights';
 import type { AdminReport, AdminStatus, Kind, Machine, Status } from '../types';
 
 export const ADMIN_LABEL: Record<ReportAdminStatus, AdminStatus> = { new: 'New', needs_check: 'Needs a check', sent_to_wash: 'Sent to WASH', fixed: 'Fixed' };
@@ -26,11 +27,20 @@ function toAdmin(r: StaffReport): AdminReport {
   return { id: r.id, machineId: r.machineCode, problem: describeReport({ ...r, setting: r.setting || undefined }), details: '', at: Date.parse(r.createdAt) || 0, status: ADMIN_LABEL[r.adminStatus] || 'New' };
 }
 
-/** Problems from every room in the last two weeks. Reports the student undid themselves are left out. */
+/** Every report from the last 30 days, for the Insights page; `at` is when it was last loaded. */
+export const feed: { facts: Fact[]; at: number } = { facts: [], at: 0 };
+export function toFact(r: StaffReport): Fact {
+  const problem = r.outcome === 'problem';
+  return { id: r.id, machineId: r.machineCode, roomId: r.roomId, at: Date.parse(r.createdAt) || 0, problem,
+    labels: problem ? r.symptoms.map(problemLabel) : [], status: ADMIN_LABEL[r.adminStatus] || 'New', byStudent: r.resolvedBy === 'student' };
+}
+
+/** One request feeds both pages: the inbox (problems; reports the student undid are left out) and Insights. */
 export async function loadInbox(): Promise<string | null> {
   try {
-    const { reports } = await staff.reports(14);
+    const { reports } = await staff.reports(FEED_DAYS);
     S.adminReports = reports.filter(r => r.outcome === 'problem' && r.resolvedBy !== 'student').map(toAdmin);
+    feed.facts = reports.map(toFact); feed.at = Date.now();
     emit(); return null;
   } catch (e) { return message(e); }
 }

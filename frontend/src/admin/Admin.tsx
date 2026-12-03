@@ -3,7 +3,7 @@
 // saved on the server. Without an API URL it runs on the sample data in this browser.
 import { useEffect, useRef, useState } from 'react';
 import { S, UI, emit, toast } from '../store';
-import { Btn, Chip, I } from '../components/ui';
+import { Btn, Chip, I, IconBtn } from '../components/ui';
 import { PlanShapes } from '../components/FloorMap';
 import { planFor } from '../lib/floorplan';
 import { ago, allRooms, byId, counts, kindName, mName, room, roomSub, sentence, tileCls } from '../lib/machines';
@@ -12,6 +12,7 @@ import { finishSignIn, signIn, signOut, staffEmail, type Spot } from '../lib/sta
 import { openWash, washText, washToast } from '../lib/wash';
 import * as A from '../lib/actions';
 import * as L from './staffActions';
+import { Insights } from './Insights';
 import type { AdminPage, AdminStatus, Kind, Machine, Status } from '../types';
 
 /** True when this build talks to the API: real sign-in and data. */
@@ -28,6 +29,7 @@ const SPILL: Partial<Record<Status, string>> = { unknown: 'dash', free: 'green',
 const RPill = ({ s }: { s: AdminStatus }) => <span className={'pill ' + RP[s]}>{s}</span>;
 const MPill = ({ m }: { m: Machine }) => { const [c, l] = MP[m.status]; return <span className={'pill ' + c}>{l}</span>; };
 const Thumb = ({ m, big }: { m: Machine; big?: boolean }) => <span className={'mthumb t-' + tileCls(m) + (big ? ' big' : '')}>{m.num}</span>;
+const editModal = (id: string) => { UI.modal = { type: 'edit', id }; emit(); };
 const nav = (page: AdminPage, extra: Partial<typeof UI.admin> = {}) => { Object.assign(UI.admin, { page }, extra); UI.modal = null; emit(); };
 /** Staff edit one of four statuses; in use counts as working, unconfirmed as under review. */
 const editable = (m: Machine): Status => LIVE ? L.staffChoice(m) : ['free', 'inuse'].includes(m.status) ? 'free' : m.status === 'unconfirmed' ? 'review' : m.status;
@@ -39,6 +41,20 @@ function StatusRadios({ st, setSt }: { st: Status; setSt: (s: Status) => void })
     <div className="stack8" role="radiogroup" aria-label="Machine status">
       {SOPTS.map(([k, l]) => <button type="button" key={k} role="radio" aria-checked={st === k ? 'true' : 'false'} className={'sopt' + (st === k ? ' sel' : '')} onClick={() => setSt(k)}><span className="radio" /><span className={'pill ' + SPILL[k]}>{l}</span></button>)}
     </div>
+  );
+}
+
+/** Admin-styled loading card: startup, finishing a sign-in, or a connection error with Retry. */
+export function AdminBoot({ text, error, onRetry }: { text: string; error?: string; onRetry?: () => void }) {
+  return (
+    <div className="signin"><div className="card">
+      <span className="app-i big">{I('washer', 22)}</span>
+      <h1 className="title-a">Laundry admin</h1><p className="muted m0">UCLA Housing staff</p>
+      {error ? <>
+        <p className="err m0" role="alert">{error}</p>
+        {onRetry ? <Btn full onClick={onRetry}>Try again</Btn> : null}
+      </> : <p className="aboot m0" role="status"><span className="aspin" aria-hidden="true" />{text}</p>}
+    </div></div>
   );
 }
 
@@ -61,27 +77,53 @@ function SignIn({ error }: { error?: string }) {
   );
 }
 
-function Inbox() {
-  const tab = UI.admin.tab, all = S.adminReports;
-  const list = (tab === 'All' ? all : all.filter(r => r.status === tab)).slice().sort((a, b) => b.at - a.at);
+function SkeletonRows() {
+  return (
+    <div className="skel-list" role="status">
+      <span className="sr-only">Loading reports…</span>
+      {[0, 1, 2, 3, 4].map(i => <div key={i} className="skel-row" aria-hidden="true"><span className="skel sq" /><span className="skel-lines"><span className="skel" style={{ width: `${62 - i * 7}%` }} /><span className="skel sm" style={{ width: `${38 + (i % 2) * 14}%` }} /></span><span className="skel pillsk" /></div>)}
+    </div>
+  );
+}
+
+const OPEN: AdminStatus[] = ['New', 'Needs a check'];
+const TABS = ['Open', ...RSTAT, 'All'];
+const inTab = (st: AdminStatus, tab: string) => tab === 'All' || (tab === 'Open' ? OPEN.includes(st) : st === tab);
+/** The inbox as filtered now (tab and room), newest first. The report page steps through this list. */
+function inboxList() {
+  const tab = UI.admin.tab, rid = UI.admin.inboxRoom || 'all';
+  return S.adminReports.filter(r => inTab(r.status, tab) && (rid === 'all' || byId(r.machineId)?.room === rid)).sort((a, b) => b.at - a.at);
+}
+
+function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promise<void> }) {
+  const tab = UI.admin.tab, rid = UI.admin.inboxRoom || 'all';
+  const all = S.adminReports.filter(r => rid === 'all' || byId(r.machineId)?.room === rid), list = inboxList();
+  const openFor = (id: string) => S.adminReports.filter(x => x.machineId === id && OPEN.includes(x.status)).length;
+  const [busy, setBusy] = useState(false);
+  const reload = async () => { if (!refresh) return; setBusy(true); await refresh(); setBusy(false); };
   return (
     <>
-      <header className="ahead"><h1>Reports</h1><p className="muted">What students reported from every room, newest first. Open one to set what students see.</p></header>
-      <div className="chips">{['All', ...RSTAT].map(t => <Chip key={t} sel={tab === t} count={t === 'All' ? all.length : all.filter(r => r.status === t).length} onClick={() => { UI.admin.tab = t; emit(); }}>{t}</Chip>)}</div>
-      <div className="card table">{list.length ? (
+      <header className="ahead row-sb"><span className="col"><h1>Reports</h1><p className="muted m0">What students reported in the last 30 days, newest first. Open one to set what students see.</p></span>
+        {refresh ? <span className="row8"><span className="sm muted" aria-live="polite">{busy ? 'Updating…' : L.feed.at ? `Updated ${ago(L.feed.at)}` : ''}</span><button type="button" className={'rbtn light' + (busy ? ' busy' : '')} aria-label="Refresh reports" title="Refresh reports" disabled={busy} onClick={reload}>{I('refresh', 18)}</button></span> : null}
+      </header>
+      <div className="ins-filters">
+        <div className="chips">{TABS.map(t => <Chip key={t} sel={tab === t} count={loading ? undefined : all.filter(r => inTab(r.status, t)).length} onClick={() => { UI.admin.tab = t; emit(); }}>{t}</Chip>)}</div>
+        <label className="ins-select"><span className="sr">Room</span><select value={rid} onChange={e => { UI.admin.inboxRoom = e.target.value; emit(); }}><option value="all">All rooms</option>{allRooms().map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+      </div>
+      <div className="card table">{loading && !S.adminReports.length ? <SkeletonRows /> : list.length ? (
         <table className="atable stack">
           <thead><tr><th>Machine</th><th>Room</th><th>Problem</th><th>Reported</th><th>Status</th></tr></thead>
           <tbody>{list.map(r => {
             const m = byId(r.machineId); if (!m) return null;
-            const open = () => nav('report', { reportId: r.id });
+            const open = () => nav('report', { reportId: r.id }), more = OPEN.includes(r.status) ? openFor(m.id) - 1 : 0;
             return (
               <tr key={r.id} className="click" tabIndex={0} onClick={open} onKeyDown={e => { if (e.key === 'Enter') open(); }}>
                 <td data-l="Machine"><span className="mcell"><Thumb m={m} />{mName(m)}</span></td><td data-l="Room">{room(m.room).name}</td>
-                <td data-l="Problem">{r.problem}{r.fromMe ? <em className="you"> · sent from the app</em> : null}</td><td data-l="Reported" className="nowrap">{ago(r.at)}</td><td data-l="Status"><RPill s={r.status} /></td>
+                <td data-l="Problem">{r.problem}{r.fromMe ? <em className="you"> · sent from the app</em> : null}{more > 0 ? <em className="sm muted"> · {more} more open on this machine</em> : null}</td><td data-l="Reported" className="nowrap">{ago(r.at)}</td><td data-l="Status"><RPill s={r.status} /></td>
               </tr>
             );
           })}</tbody>
-        </table>) : <p className="empty-a">No reports here.</p>}
+        </table>) : <p className="empty-a">{tab === 'Open' ? 'Nothing open. Every report has been handled.' : 'No reports here.'}</p>}
       </div>
     </>
   );
@@ -92,7 +134,9 @@ function ReportDetail({ id }: { id: string }) {
   const [st, setSt] = useState<Status>(m ? editable(m) : 'free');
   const [note, setNote] = useState(m && m.note && m.note !== 'Staff are checking' ? m.note : '');
   if (!r || !m) return <p>Report not found.</p>;
-  const others = S.adminReports.filter(x => x.machineId === m.id && x.id !== r.id && x.status !== 'Fixed').length;
+  const others = S.adminReports.filter(x => x.machineId === m.id && x.id !== r.id).sort((a, b) => b.at - a.at);
+  const seq = inboxList(), at = seq.findIndex(x => x.id === r.id);
+  const step = (d: number) => { const x = seq[at + d]; if (x) nav('report', { reportId: x.id }); };
   const [pl, pr] = st === 'unknown' ? ['From student reports.', 'Students see what reports say.'] : st === 'free' ? ['Working.', 'Students see it as free to use.'] : sentence({ ...m, status: st, note: note.trim() || (st === 'review' ? 'Staff are checking' : ''), ...(LIVE ? { staffStatus: L.TO_STAFF[st] ?? null } : {}) });
   const sent = r.status === 'Sent to WASH' || r.status === 'Fixed';
   const wash = async () => {
@@ -107,14 +151,21 @@ function ReportDetail({ id }: { id: string }) {
   const save = () => LIVE ? act(L.saveStatus(m, st, note, r), 'Status saved. Students see it now.') : (A.setMachineStatus(m, st, note.trim()), toast('Status saved. Students see it now.'));
   return (
     <>
-      <button type="button" className="link back" onClick={() => nav('inbox')}>{I('chevron-left', 16)}Reports</button>
+      <div className="row-sb rd-top">
+        <button type="button" className="link back" onClick={() => nav('inbox')}>{I('chevron-left', 16)}Reports</button>
+        {at >= 0 && seq.length > 1 ? <span className="row8"><span className="sm muted">{at + 1} of {seq.length} · {UI.admin.tab}</span>
+          <span className={at > 0 ? '' : 'off'}><IconBtn icon="chevron-left" size={36} label="Previous report" onClick={() => step(-1)} /></span>
+          <span className={at < seq.length - 1 ? '' : 'off'}><IconBtn icon="chevron-right" size={36} label="Next report" onClick={() => step(1)} /></span></span> : null}
+      </div>
       <header className="ahead row"><Thumb m={m} big /><h1>{mName(m)} <span className="muted">· {room(m.room).name}</span></h1><MPill m={m} /></header>
       <div className="agrid">
         <div className="acol">
           <div className="card"><div className="row8"><RPill s={r.status} /><span className="sm muted">Student report</span></div>
             <h2>{r.problem}</h2><p className="sm muted m0">Reported {ago(r.at)}{r.setting ? ' · ' + r.setting : ''}</p>
             {r.details ? <blockquote>“{r.details}”</blockquote> : null}
-            <p className="sm m0 mt12">Other open reports for this machine <b className="cnt">{others}</b></p>
+            {others.length ? <div className="mt12"><p className="sm m0">Other reports for this machine <b className="cnt">{others.length}</b></p>
+              <ul className="others">{others.slice(0, 5).map(x => <li key={x.id}><button type="button" className="link" onClick={() => nav('report', { reportId: x.id })}>{x.problem}</button><span className="sm muted"> · {ago(x.at)}</span> <RPill s={x.status} /></li>)}</ul>
+            </div> : <p className="sm muted m0 mt12">No other reports for this machine.</p>}
           </div>
           <div className="card"><p className="sm muted m0">What students see</p><div className={'preview t-' + tileCls({ status: st })}><b>{pl}</b><span>{pr}</span></div></div>
           <div className="card"><p className="sm muted m0">Repairs (WASH)</p>
@@ -141,8 +192,12 @@ function ReportDetail({ id }: { id: string }) {
 function RoomsAdmin() {
   const rid = UI.admin.room, R = room(rid); const [q, setQ] = useState('');
   const all = S.machines.filter(m => m.room === rid).sort((a, b) => a.kind === b.kind ? a.num - b.num : a.kind === 'washer' ? -1 : 1);
-  const list = all.filter(m => mName(m).toLowerCase().includes(q.trim().toLowerCase()) || String(m.num) === q.trim());
-  const per = 10, pages = Math.max(1, Math.ceil(list.length / per)), pg = Math.min(UI.admin.pageNo, pages - 1), slice = list.slice(pg * per, pg * per + per);
+  const mf = UI.admin.mfilter || 'All', unchecked = (m: Machine) => !!m.live && !m.verified;
+  const MF: [string, (m: Machine) => boolean][] = [['All', () => true], ['Needs attention', m => ['out', 'review', 'caution', 'unconfirmed'].includes(m.status) || !!m.staffStatus && m.staffStatus !== 'working'], ...(R.live ? [['Not checked', unchecked] as [string, (m: Machine) => boolean]] : []), ['Washers', m => m.kind === 'washer'], ['Dryers', m => m.kind === 'dryer']];
+  const pass = (MF.find(([k]) => k === mf) || MF[0])[1];
+  const list = all.filter(m => pass(m) && (mName(m).toLowerCase().includes(q.trim().toLowerCase()) || String(m.num) === q.trim()));
+  const checked = all.filter(m => m.verified).length;
+  const per = 25, pages = Math.max(1, Math.ceil(list.length / per)), pg = Math.min(UI.admin.pageNo, pages - 1), slice = list.slice(pg * per, pg * per + per);
   const n = (s: Status) => all.filter(m => m.status === s).length;
   const sum = ([['out', 'out of order', 'coral'], ['review', 'under review', 'yellow'], ['caution', 'caution', 'yellow'], ['unconfirmed', 'unconfirmed', 'dash']] as [Status, string, string][]).filter(([s]) => n(s));
   return (
@@ -152,7 +207,7 @@ function RoomsAdmin() {
       </header>
       <div className="rgrid">
         <div className="roomlist" role="tablist" aria-label="Rooms">{allRooms().map(r => (
-          <button type="button" key={r.id} role="tab" aria-selected={r.id === rid ? 'true' : 'false'} className={r.id === rid ? 'on' : ''} onClick={() => { UI.admin.room = r.id; UI.admin.pageNo = 0; setQ(''); emit(); }}>
+          <button type="button" key={r.id} role="tab" aria-selected={r.id === rid ? 'true' : 'false'} className={r.id === rid ? 'on' : ''} onClick={() => { UI.admin.room = r.id; UI.admin.pageNo = 0; UI.admin.mfilter = 'All'; setQ(''); emit(); }}>
             <b>{r.name}</b><em>{counts(r.id, 'washer').total + counts(r.id, 'dryer').total} machines{r.live ? ' · live' : ''}</em>
           </button>))}
         </div>
@@ -160,6 +215,8 @@ function RoomsAdmin() {
           <div className="rt-h"><span className="col"><b>{R.name}</b><em className="sm muted">{roomSub(R, ' working')}</em></span>
             <div className="row8 wrap">{sum.length ? sum.map(([s, l, c]) => <span key={s} className={'pill ' + c}>{n(s)} {l}</span>) : <span className="pill green">All working</span>}</div>
           </div>
+          {R.live ? <div className="checked"><span className="meter" role="img" aria-label={`${checked} of ${all.length} machines checked in the room`}><i style={{ width: `${all.length ? (checked / all.length) * 100 : 0}%` }} /></span><span className="sm"><b>{checked} of {all.length}</b> checked in the room{checked < all.length ? <> · <button type="button" className="link" onClick={() => { const m = all.find(unchecked); if (m) editModal(m.id); }}>Check the next one</button></> : null}</span></div> : null}
+          <div className="chips">{MF.map(([k, f]) => <Chip key={k} sel={mf === k} count={all.filter(f).length} onClick={() => { UI.admin.mfilter = k; UI.admin.pageNo = 0; emit(); }}>{k}</Chip>)}</div>
           <label className="search light">{I('search', 18)}<input value={q} onChange={e => { setQ(e.target.value); UI.admin.pageNo = 0; }} placeholder="Find a machine" aria-label="Find a machine" /></label>
           <table className="atable stack">
             <thead><tr><th>Machine</th><th>Type</th><th>Last updated</th><th>Status</th><th><span className="sr">Edit</span></th></tr></thead>
@@ -168,7 +225,7 @@ function RoomsAdmin() {
                 <td data-l="" className="r"><button type="button" className="link" onClick={() => { UI.modal = { type: 'edit', id: m.id }; emit(); }}>Edit</button></td></tr>))}
             </tbody>
           </table>
-          {!list.length ? <p className="empty-a">No machine matches “{q}”.</p> : null}
+          {!list.length ? <p className="empty-a">{q.trim() ? `No machine matches “${q}”.` : mf === 'Not checked' ? 'Every machine here is checked.' : 'No machines here.'}</p> : null}
           <div className="pager"><span className="sm muted">Showing {slice.length} of {list.length} machines</span>
             <div className="row8"><Btn kind="grey" small disabled={pg === 0} onClick={() => { UI.admin.pageNo = pg - 1; emit(); }}>Previous</Btn><Btn kind="grey" small disabled={pg >= pages - 1} onClick={() => { UI.admin.pageNo = pg + 1; emit(); }}>Next</Btn></div>
           </div>
@@ -204,7 +261,10 @@ function LiveEditModal({ m }: { m: Machine }) {
   const [loc, setLoc] = useState(m.loc.startsWith('Spot in the room') ? '' : m.loc), [stack, setStack] = useState(m.stack || '');
   const [washId, setWashId] = useState(m.washId || ''), [verified, setVerified] = useState(!!m.verified), [spot, setSpot] = useState<Spot | null>(m.spot || null);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const save = async () => {
+  // The next machine in this room nobody has checked yet, in number order after this one.
+  const roomMs = S.machines.filter(x => x.room === m.room).sort((a, b) => a.num - b.num);
+  const i0 = roomMs.findIndex(x => x.id === m.id), nextUnchecked = [...roomMs.slice(i0 + 1), ...roomMs.slice(0, i0)].find(x => !x.verified);
+  const save = async (andNext = false) => {
     const n = parseInt(num, 10); if (!n || n < 1 || n > 999) { setErr('Enter a machine number from 1 to 999.'); return; }
     if (washId && !/^[A-Za-z0-9]{1,12}$/.test(washId.trim())) { setErr('The WASH ID is letters and digits only, as printed on the sticker.'); return; }
     const staffStatus = L.TO_STAFF[st] ?? null;
@@ -213,7 +273,7 @@ function LiveEditModal({ m }: { m: Machine }) {
       washId: washId.trim().toUpperCase() || null, verified, spot, staffStatus, staffNote: staffStatus ? note.trim() || null : null });
     setBusy(false);
     if (res) { setErr(res); return; }
-    UI.modal = null; toast(`${kindName(kind)} ${n} saved. Students see it now.`);
+    UI.modal = andNext && nextUnchecked ? { type: 'edit', id: nextUnchecked.id } : null; toast(`${kindName(kind)} ${n} saved. Students see it now.`);
   };
   return (
     <>
@@ -231,7 +291,8 @@ function LiveEditModal({ m }: { m: Machine }) {
       <StatusRadios st={st} setSt={setSt} />
       {st !== 'unknown' ? <><label className="lbl-a" htmlFor="enote">Note students will see</label><input id="enote" className="inp" value={note} maxLength={140} placeholder="e.g. Technician coming Thursday" onChange={e => setNote(e.target.value)} /></> : null}
       {err ? <p className="err" role="alert">{err}</p> : null}
-      <div className="row2"><Btn kind="grey" full onClick={() => { UI.modal = null; emit(); }}>Cancel</Btn><Btn full disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Btn></div>
+      <div className="row2"><Btn kind="grey" full onClick={() => { UI.modal = null; emit(); }}>Cancel</Btn><Btn full disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : 'Save'}</Btn></div>
+      {nextUnchecked ? <Btn kind="grey" full disabled={busy} onClick={() => save(true)}>{`Save and check ${mName(nextUnchecked)} next`}</Btn> : null}
     </>
   );
 }
@@ -294,19 +355,33 @@ function Modal() {
 
 export function Admin() {
   const [email, setEmail] = useState(LIVE ? staffEmail() : null), [error, setError] = useState('');
+  // Back from Cognito with ?code=: show "Signing you in" instead of flashing the Sign in button.
+  const [finishing, setFinishing] = useState(() => LIVE && new URLSearchParams(location.search).has('code'));
+  const [loading, setLoading] = useState(LIVE);
   useEffect(() => {
     if (!LIVE) return;
     let off = false;
     S.adminReports = []; // the sample inbox never shows on the live site
     (async () => {
       try { if (await finishSignIn() && !off) setEmail(staffEmail()); } catch (e) { if (!off) setError(e instanceof Error ? e.message : 'Sign-in didn’t work.'); }
-      if (!staffEmail()) return;
+      if (!off) setFinishing(false);
+      if (!staffEmail()) { if (!off) setLoading(false); return; }
       const err = await L.loadInbox();
-      if (!off && err) { if (!staffEmail()) setEmail(null); setError(err); toast(err); }
+      if (off) return;
+      setLoading(false);
+      if (err) { if (!staffEmail()) setEmail(null); setError(err); toast(err); }
     })();
     return () => { off = true; };
   }, []);
+  // Keep the inbox current while the page is open: every 2 minutes, only when the tab is visible.
   const signedIn = LIVE ? !!email : S.admin.signedIn;
+  useEffect(() => {
+    if (!LIVE || !signedIn) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void L.loadInbox(); }, 120e3);
+    return () => clearInterval(t);
+  }, [signedIn]);
+  const refresh = async () => { const err = await L.loadInbox(); if (err) toast(err); };
+  if (finishing) return <AdminBoot text="Signing you in…" />;
   if (!signedIn) return <><SignIn error={error} />{UI.toast ? <div className="atoast" role="status">{UI.toast.msg}</div> : null}</>;
   const pg = UI.admin.page, open = S.adminReports.filter(r => r.status === 'New' || r.status === 'Needs a check').length;
   return (
@@ -314,12 +389,13 @@ export function Admin() {
       <aside className="aside">
         <div className="brand"><span className="app-i big">{I('washer', 20)}</span><span><b>Laundry admin</b><em>UCLA Housing</em></span></div>
         <nav className="anav" aria-label="Admin">
-          <button type="button" className={pg !== 'rooms' ? 'on' : ''} onClick={() => nav('inbox')}>{I('inbox', 18)}<span>Reports</span>{open ? <b>{open}</b> : null}</button>
+          <button type="button" className={pg === 'inbox' || pg === 'report' ? 'on' : ''} onClick={() => nav('inbox')}>{I('inbox', 18)}<span>Reports</span>{open ? <b>{open}</b> : null}</button>
           <button type="button" className={pg === 'rooms' ? 'on' : ''} onClick={() => nav('rooms')}>{I('washer', 18)}<span>Rooms and machines</span></button>
+          <button type="button" className={pg === 'insights' ? 'on' : ''} onClick={() => nav('insights')}>{I('chart', 18)}<span>Insights</span></button>
         </nav>
         <div className="who"><span className="av">{LIVE && email ? email.slice(0, 2).toUpperCase() : 'HS'}</span><span><b>{LIVE ? email : 'Signed in as Housing staff'}</b><button type="button" className="link" onClick={() => { if (LIVE) { setEmail(null); signOut(); } else { S.admin.signedIn = false; emit(); } }}>Sign out</button></span></div>
       </aside>
-      <main className="amain">{pg === 'report' ? <ReportDetail key={UI.admin.reportId} id={UI.admin.reportId || ''} /> : pg === 'rooms' ? <RoomsAdmin /> : <Inbox />}</main>
+      <main className="amain">{pg === 'report' ? <ReportDetail key={UI.admin.reportId} id={UI.admin.reportId || ''} /> : pg === 'rooms' ? <RoomsAdmin /> : pg === 'insights' ? <Insights loading={loading} /> : <Inbox loading={loading} refresh={LIVE ? refresh : undefined} />}</main>
       <Modal />
       {UI.toast ? <div className="atoast" role="status">{UI.toast.msg}</div> : null}
     </div>

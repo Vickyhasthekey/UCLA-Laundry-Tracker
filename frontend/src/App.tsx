@@ -13,7 +13,7 @@ import { apiEnabled } from './lib/api';
 import { syncLive } from './lib/live';
 import * as A from './lib/actions';
 import { AppPhone, WebPhone } from './student/Phones';
-import { Admin } from './admin/Admin';
+import { Admin, AdminBoot } from './admin/Admin';
 import { canonicalCode, canonicalRoom } from './lib/hedrick-layout';
 import { appearance, initAppearance, setAppearance, type Appearance } from './lib/appearance';
 import type { Surface } from './types';
@@ -109,6 +109,7 @@ export default function App() {
 
   const sf = UI.surface, running = S.loads.filter(l => !l.done).length;
   if (apiEnabled && UI.live.state !== 'ok') {
+    if (ADMIN) return <AdminBoot text="Loading rooms and machines…" error={UI.live.state === 'error' ? UI.live.error : undefined} onRetry={() => syncLive()} />;
     const loading = <div className="phone"><Screen dark><h1 className="title48 light">UCLA<br />Laundry Tracker</h1><div className="px24">{UI.live.state === 'error' ? <><p role="alert">{UI.live.error}</p><button className="btn b-yellow" onClick={() => syncLive()}>Retry connection</button></> : <p role="status">Loading laundry rooms…</p>}</div></Screen></div>;
     return SOLO ? <main className="solo">{loading}</main> : <main className="stage"><div className="phone-wrap">{loading}</div></main>;
   }

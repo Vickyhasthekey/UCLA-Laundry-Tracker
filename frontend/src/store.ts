@@ -21,7 +21,7 @@ export const UI: UIState = {
   app: { tab: 'room', stack: [] },
   web: { stack: [], room: HOME_DEFAULT },
   sheet: null, pop: null, toast: null, lock: null, banner: null,
-  admin: { page: 'inbox', tab: 'All', room: HOME_DEFAULT, pageNo: 0 },
+  admin: { page: 'inbox', tab: 'Open', room: HOME_DEFAULT, pageNo: 0 },
   modal: null,
   live: { state: 'off' },
 };

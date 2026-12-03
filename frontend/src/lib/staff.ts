@@ -64,7 +64,15 @@ async function token(body: Record<string, string>): Promise<Session> {
 }
 
 /** On /admin?code=…: finishes the sign-in and cleans the address. Returns true if it signed in. */
-export async function finishSignIn(): Promise<boolean> {
+let exchanging: Promise<boolean> | null = null;
+/** Finishes a sign-in when the page is Cognito's redirect (?code=). A second call while the code is
+ *  being exchanged (React runs effects twice in development) waits for the same exchange. */
+export function finishSignIn(): Promise<boolean> {
+  if (!new URLSearchParams(location.search).has('code')) return exchanging || Promise.resolve(false);
+  const p = exchange().finally(() => { if (exchanging === p) exchanging = null; });
+  return (exchanging = p);
+}
+async function exchange(): Promise<boolean> {
   const q = new URLSearchParams(location.search), code = q.get('code');
   if (!code) return false;
   const saved = JSON.parse(sessionStorage.getItem(PKCE) || 'null') as { verifier: string; state: string } | null;
