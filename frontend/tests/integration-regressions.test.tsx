@@ -60,7 +60,21 @@ describe('reviewed frontend regressions stay fixed',()=>{
  it('success-only evidence cannot fabricate setting success rates',async()=>{
   fetchMock.mockResolvedValue(new Response(JSON.stringify({machine,recentReports:[success,problem]})));
   const {reportingAdapter}=await import('../src/lib/reporting-adapter');const detail=await reportingAdapter.machine('rw15');
-  expect(detail.settings).toEqual([]);expect(detail.samples).toBe(0);expect(detail.recentReports[1].description).toBe('Won’t start · Won’t drain');
+  // Only "worked fine" counts: problem reports name no setting, so no failure count (or rate) is invented.
+  expect(detail.settings.every(s=>s.worked===s.loads)).toBe(true);expect(detail.samples).toBe(0);expect(detail.recentReports[1].description).toBe('Won’t start · Won’t drain');
+ });
+ it('Best setting shows how many students said each setting worked, from the reports the API returns',async()=>{
+  const dry=(setting:string,i:number)=>({id:'w'+i,machineCode:'rw15',outcome:'worked_fine',setting,createdAt:new Date().toISOString()});
+  fetchMock.mockResolvedValue(new Response(JSON.stringify({machine,recentReports:[success,dry('cold',2),dry('warm',3),problem]})));
+  const {reportingAdapter}=await import('../src/lib/reporting-adapter');const detail=await reportingAdapter.machine('rw15');
+  expect(detail.settings).toEqual(expect.arrayContaining([{setting:'cold',worked:2,loads:2,extraMin:null},{setting:'warm',worked:1,loads:1,extraMin:null}]));
+  const {m}=await setup();const {SettingCard}=await import('../src/components/MachineInfo');
+  m.live=true;m.kind='washer';m.reports=[{id:'a',kind:'worked',text:'x',at:0,same:0,mine:false},{id:'b',kind:'worked',text:'x',at:0,same:0,mine:false},{id:'c',kind:'problem',text:'x',at:0,same:0,mine:false}];
+  m.rows=(['warm','cold','hot','delicate'] as const).map(heat=>({heat,extra:0,n:heat==='cold'?2:0,d:heat==='cold'?2:0}));
+  const html=renderToStaticMarkup(createElement(SettingCard,{m}));
+  expect(html).toContain('Times students said it worked fine');expect(html).toContain('3 reports');expect(html).toMatch(/>Cold<\/h3>/);expect(html).not.toContain('2/2');expect(html).toContain('Best');
+  m.rows=m.rows.map(r=>({...r,n:0,d:0}));
+  const none=renderToStaticMarkup(createElement(SettingCard,{m}));expect(none).toContain('Not enough reports');expect(none).toContain('No one has said a setting worked');expect(none).not.toContain('>Best<');
  });
  it('report ownership and the Undo action survive a fresh module load',async()=>{
   fetchMock.mockResolvedValue(new Response(JSON.stringify({report:problem,machine}),{status:201}));
@@ -124,5 +138,17 @@ describe('selective teammate contributions',()=>{
  it('retains manual-copy fallback when the clipboard is unavailable',async()=>{
   vi.stubGlobal('window',{open:()=>({opener:null})});vi.stubGlobal('navigator',{clipboard:{writeText:()=>Promise.reject(Error('denied'))}});
   const {openWash}=await import('../src/lib/wash');expect(await openWash('Details')).toEqual({copied:false,opened:true});
+ });
+});
+
+describe('Best setting card (sample data)',()=>{
+ it('shows worked-of-loads per heat, marks the best, and picks a setting when tapped',async()=>{
+  vi.resetModules();vi.stubEnv('VITE_API_BASE_URL','');
+  const {S}=await import('../src/store');const {SettingCard}=await import('../src/components/MachineInfo');const {bestRow}=await import('../src/lib/machines');
+  const d=S.machines.find(x=>x.kind==='dryer'&&x.rows.some(r=>r.d))!;const best=bestRow(d);
+  const html=renderToStaticMarkup(createElement(SettingCard,{m:d,set:{heat:best.heat,extra:best.extra},onSet:()=>{}}));
+  expect(html).toContain('Dry in one cycle');expect(html).toContain(`${best.n}/${best.d}`);expect(html).toContain('role="radiogroup"');
+  expect(html).toMatch(/aria-checked="true"[^>]*class="sc-tile sel best"/);
+  expect(html).toContain('Extra time needed');expect(html).toContain('+27 min');
  });
 });

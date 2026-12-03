@@ -50,8 +50,8 @@ export function ruleTips(m: Machine, clothes: string[], text: string, avoid: boo
   } else {
     let heat: Heat = has('Delicates') || wool ? 'delicate' : (dark || bleed || has('Jeans')) ? 'cold' : (light || has('Towels') || has('Sheets')) ? 'warm' : best.heat;
     if (avoid && heat === 'hot') heat = 'warm';
-    set = { heat, extra: has('Gym clothes') ? 1 : 0 };
-    why = `${HEAT_LABEL[heat]} wash ${heat === 'cold' ? (bleed ? 'keeps new dye from running' : 'keeps dark colors from fading') : heat === 'delicate' ? 'is gentle on delicates' : 'handles everyday loads well'}.${set.extra ? ' An extra rinse clears detergent out of gym clothes.' : ''}`;
+    set = { heat, extra: 0 }; // washers have no extra rinse
+    why = `${HEAT_LABEL[heat]} wash ${heat === 'cold' ? (bleed ? 'keeps new dye from running' : 'keeps dark colors from fading') : heat === 'delicate' ? 'is gentle on delicates' : 'handles everyday loads well'}.`;
   }
   const fh: Heat = m.kind === 'dryer' ? 'high' : 'hot';
   const faster = set.heat !== fh && !wool && !has('Delicates') ? { heat: fh, extra: 0, caveat: m.kind === 'dryer' ? (has('Hoodies') || avoid ? 'may shrink hoodies' : 'harder on fabric') : 'can fade colors' } : null;
@@ -91,7 +91,7 @@ export async function tips(m: Machine, clothes: string[], text: string, avoid: b
     const heats = HEATS[m.kind].map(h => h[0] as string), extras = EXTRAS[m.kind].map(e => e[0]);
     const stats = m.rows.map(r => `${HEAT_LABEL[r.heat]} (${rowSub(m.kind, r)}): worked ${r.n} of ${r.d}`).join('; ');
     const load = [...clothes, text].filter(Boolean).join(', ') || 'mixed clothes';
-    const prompt = `You help UCLA students pick settings on a shared campus laundry machine.\nMachine: ${mName(m)}, a ${m.kind}.\nStudent reports on this machine: ${stats}.\nThis load: ${load}.${avoid ? ' The student wants to avoid shrinking.' : ''}\nReply with JSON only, in this shape: {"heat": one of ${JSON.stringify(heats)}, "extra": one of ${JSON.stringify(extras)} (${m.kind === 'dryer' ? 'extra minutes' : '1 means one extra rinse'}), "why": "one or two short plain sentences", "faster": {"heat": ..., "extra": ..., "caveat": "a few words"} or null, "steps": ["two or three short tips for this exact load"], "hang": "what to hang dry instead and why, one sentence" or null}. Prefer settings that worked often in the reports.`;
+    const prompt = `You help UCLA students pick settings on a shared campus laundry machine.\nMachine: ${mName(m)}, a ${m.kind}.\nStudent reports on this machine: ${stats}.\nThis load: ${load}.${avoid ? ' The student wants to avoid shrinking.' : ''}\nReply with JSON only, in this shape: {"heat": one of ${JSON.stringify(heats)}, "extra": one of ${JSON.stringify(extras)} (${m.kind === 'dryer' ? 'extra minutes' : 'always 0: washers have no extra rinse'}), "why": "one or two short plain sentences", "faster": {"heat": ..., "extra": ..., "caveat": "a few words"} or null, "steps": ["two or three short tips for this exact load"], "hang": "what to hang dry instead and why, one sentence" or null}. Prefer settings that worked often in the reports.`;
     const v = (typeof s.json === 'function' ? await s.json(prompt, { modelTier: 'quick' }) : JSON.parse((await s(prompt, { modelTier: 'quick' })).text)) as AiReply;
     if (!v || !v.heat || !heats.includes(v.heat) || !extras.includes(Number(v.extra))) return rules;
     const f = v.faster && v.faster.heat && heats.includes(v.faster.heat) && extras.includes(Number(v.faster.extra)) ? { heat: v.faster.heat as Heat, extra: Number(v.faster.extra), caveat: String(v.faster.caveat || '').slice(0, 40) } : null;

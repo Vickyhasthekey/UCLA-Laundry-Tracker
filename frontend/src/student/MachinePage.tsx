@@ -3,9 +3,10 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { S, UI, emit, go, back, replaceTop, sheet, setTab, toast } from '../store';
 import { Btn, Chip, DemoNote, I, IconBtn, Sticker } from '../components/ui';
 import { FloorMap } from '../components/FloorMap';
-import { HandNote, History, WhatWorked } from '../components/MachineInfo';
+import { HandNote, History, SettingCard } from '../components/MachineInfo';
 import { EXTRAS, HEATS } from '../data/sample';
-import { ago, bestRow, byId, canStart, handParts, mName, room, sentence, shortSetting } from '../lib/machines';
+import { ago, bestRow, byId, canTime, handParts, mName, room, sentence, shortSetting, timerWarning } from '../lib/machines';
+import { MinutesField } from '../components/MinutesField';
 import { refreshAvailability, refreshMachine, live as liveApi } from '../lib/live';
 import { availabilityText } from '../lib/availability';
 import { inventoryView } from '../lib/demo-inventory';
@@ -42,7 +43,7 @@ function Dial({ kind, set, onSet, onStart, disabled, personal }: { kind: Kind; s
         <button type="button" className="dial-start" onClick={onStart} disabled={disabled}><b>{disabled ? 'Preview' : personal ? 'Start timer' : 'Start'}</b><span>{shortSetting(kind, set)}</span></button>
         {opts.map(([k, l], i) => <button type="button" key={k} className={'dial-opt p' + i + (set.heat === k ? ' sel' : '')} aria-pressed={set.heat === k ? 'true' : 'false'} onClick={() => onSet({ ...set, heat: k })}>{l}</button>)}
       </div>
-      <div className="extras" role="group" aria-label={kind === 'dryer' ? 'Extra time' : 'Rinse'}>{EXTRAS[kind].map(([v, l]) => <Chip key={v} sel={set.extra === v} onClick={() => onSet({ ...set, extra: v })}>{l}</Chip>)}</div>
+      {kind === 'dryer' ? <div className="extras" role="group" aria-label={kind === 'dryer' ? 'Extra time' : 'Rinse'}>{EXTRAS[kind].map(([v, l]) => <Chip key={v} sel={set.extra === v} onClick={() => onSet({ ...set, extra: v })}>{l}</Chip>)}</div> : null}
       <p className="hint-c">{personal ? 'Start the machine yourself, then tap Start timer. This does not operate the machine.' : 'Turn the dial or tap a setting, then tap Start'}</p>
     </div>
   );
@@ -76,11 +77,10 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   // Runs again when API data replaces the sample machine (e.g. a QR link opened before it loaded).
   useEffect(() => { if (!live) return; refreshMachine(id); const roomId = byId(id)?.room; if (!roomId) return; refreshAvailability(roomId); const t = setInterval(() => refreshAvailability(roomId), 60e3); return () => clearInterval(t); }, [id, live]);
   if (!m) return <Screen><div className="topbar"><IconBtn icon="chevron-left" label="Back" onClick={back} /></div><p className="px24">This machine isn’t here anymore.</p></Screen>;
-  const baseMinutes = Number(minutes), extraMinutes = m.kind === 'dryer' ? set.extra : 0;
-  const totalMinutes = Number.isInteger(baseMinutes) && baseMinutes >= 1 && baseMinutes <= 180 ? baseMinutes + extraMinutes : null;
+  const extraMinutes = m.kind === 'dryer' ? set.extra : 0;
 
   const displayed = inventoryView(m);
-  const [lead, rest] = sentence(displayed), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
+  const [lead, rest] = sentence(displayed), R = room(m.room), startable = canTime(m), warning = timerWarning(m), watching = !!S.watch[id];
   const doneLoad = S.loads.find(l => l.machineId === id && l.done);
   const [main, circ] = handParts(m.kind, best), total = m.rows.reduce((t, r) => t + r.d, 0);
   const notify = () => web ? sheet('getApp') : A.toggleWatch(m);
@@ -94,13 +94,13 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   acts.push(<Btn key="report" kind="grey" icon="flag" onClick={() => go('report', { id })}>Report</Btn>);
   const bestSec = (
     <section className="sec" key="best">
-      <div className="sec-head"><h3>{live ? 'Choose a setting:' : 'Best setting:'}</h3><span className="sm muted">{live ? 'Not a recommendation' : `${total} reports`}</span></div>
-      <p className="sm muted px8">{live ? 'Check the machine and clothing care labels' : 'Most loads'}</p>
-      <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Use Clothes tips for AI guidance; check the care label first' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />
-      {live && !startable && !m.mine ? <p className="sm px24">Personal timer unavailable: {m.availability === 'in_use' ? 'WASH marks this machine as in use.' : m.availability === 'out_of_service' ? 'WASH marks this machine as out of service.' : m.status === 'out' ? 'shared reports mark this machine as out of order.' : 'this machine is in use.'}You can still get AI clothing tips.</p> : null}
-      {startable && live ? <div className="px24 mt16"><label htmlFor="timer-duration"><b>{m.kind === 'dryer' ? 'Base cycle time (minutes)' : 'Timer duration (minutes)'}</b></label><input id="timer-duration" type="number" min="1" max="180" step="1" value={minutes} onChange={e => setMinutes(e.target.value)} style={{ width: '100%', padding: 12, marginTop: 8, borderRadius: 12, border: '1px solid #aaa', font: 'inherit' }} /><p className="sm muted">{m.kind === 'dryer' ? 'Enter the base cycle time shown on your machine. Extra minutes selected below are added automatically.' : 'Enter the cycle time shown on your machine. Saved in this browser.'}</p>{totalMinutes !== null ? <p className="sm"><b>Total timer: {totalMinutes} min</b>{extraMinutes ? ` (${baseMinutes} + ${extraMinutes} extra)` : null}</p> : null}</div> : null}
+      <div className="sec-head"><h3>{live ? 'Choose a setting' : 'Best setting:'}</h3>{live ? null : <span className="sm muted">{`${total} reports`}</span>}</div>
+      <p className="sm muted px8">{live ? 'Check the clothing care label first. Clothes tips (AI) can help.' : 'Most loads'}</p>
+      {live ? null : <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Use Clothes tips for AI guidance; check the care label first' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />}
+      <div className="px8"><SettingCard m={m} set={set} onSet={startable ? setSet : undefined} /></div>
+      {warning && startable ? <p className="warnline" role="note">{warning}</p> : null}
+      {startable && live ? <MinutesField id="timer-duration" kind={m.kind} minutes={minutes} setMinutes={setMinutes} extra={extraMinutes} /> : null}
       {startable ? <Dial personal={live} kind={m.kind} set={set} onSet={setSet} onStart={() => { if (S.preset) delete S.preset[id]; A.startLoad(m, set, live ? Number(minutes) : undefined); }} /> : null}
-      <WhatWorked m={m} />
     </section>
   );
   const mapSec = (

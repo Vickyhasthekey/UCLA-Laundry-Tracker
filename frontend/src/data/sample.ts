@@ -20,7 +20,7 @@ export const HEATS: Record<Kind, [Heat, string][]> = {
   washer: [['warm', 'Warm'], ['cold', 'Cold'], ['hot', 'Hot'], ['delicate', 'Delicate']],
 };
 export const HEAT_LABEL: Record<Heat, string> = { high: 'High heat', medium: 'Medium heat', low: 'Low heat', none: 'No heat', hot: 'Hot', warm: 'Warm', cold: 'Cold', delicate: 'Delicate' };
-export const EXTRAS: Record<Kind, [number, string][]> = { dryer: [[0, 'None'], [9, '+9 min'], [18, '+18 min'], [27, '+27 min']], washer: [[0, 'Normal'], [1, '+1 rinse']] };
+export const EXTRAS: Record<Kind, [number, string][]> = { dryer: [[0, 'None'], [9, '+9 min'], [18, '+18 min'], [27, '+27 min']], washer: [[0, 'Normal']] }; // washers here have no extra-rinse option
 export const BASE_MIN: Record<Kind, number> = { dryer: 39, washer: 31 };
 export const HEAT_ORDER: Record<Kind, Heat[]> = { dryer: ['high', 'medium', 'low', 'none'], washer: ['hot', 'warm', 'cold', 'delicate'] };
 
@@ -55,17 +55,17 @@ function rowsFor(kind: Kind, seed: number): Row[] {
     return [{ heat: 'high', extra: 0, n: hd - R(0, 2), d: hd }, { heat: 'medium', extra: r() < 0.5 ? 0 : 9, n: md - R(0, 1), d: md }, { heat: 'low', extra: 9, n: Math.max(0, ld - R(0, 2)), d: ld }, { heat: 'none', extra: 18, n: 0, d: 0 }];
   }
   const hd = R(3, 8), wd = R(8, 14), cd = R(4, 9), dd = R(0, 3);
-  return [{ heat: 'hot', extra: 0, n: hd - R(0, 1), d: hd }, { heat: 'warm', extra: 0, n: wd - R(0, 1), d: wd }, { heat: 'cold', extra: 1, n: cd - R(0, 1), d: cd }, { heat: 'delicate', extra: 0, n: dd, d: dd }];
+  return [{ heat: 'hot', extra: 0, n: hd - R(0, 1), d: hd }, { heat: 'warm', extra: 0, n: wd - R(0, 1), d: wd }, { heat: 'cold', extra: 0, n: cd - R(0, 1), d: cd }, { heat: 'delicate', extra: 0, n: dd, d: dd }];
 }
 export const emptyRows = (kind: Kind): Row[] => HEAT_ORDER[kind].map(heat => ({ heat, extra: 0, n: 0, d: 0 }));
 
 const ROWS: Record<string, Row[]> = {
   'hs-33': [{ heat: 'high', extra: 0, n: 6, d: 8 }, { heat: 'medium', extra: 9, n: 7, d: 8 }, { heat: 'low', extra: 18, n: 2, d: 5 }, { heat: 'none', extra: 0, n: 0, d: 0 }],
-  'hs-12': [{ heat: 'hot', extra: 0, n: 7, d: 8 }, { heat: 'warm', extra: 0, n: 13, d: 13 }, { heat: 'cold', extra: 1, n: 8, d: 9 }, { heat: 'delicate', extra: 0, n: 2, d: 2 }],
+  'hs-12': [{ heat: 'hot', extra: 0, n: 7, d: 8 }, { heat: 'warm', extra: 0, n: 13, d: 13 }, { heat: 'cold', extra: 0, n: 8, d: 9 }, { heat: 'delicate', extra: 0, n: 2, d: 2 }],
   'hs-19': [{ heat: 'high', extra: 0, n: 8, d: 8 }, { heat: 'medium', extra: 0, n: 9, d: 10 }, { heat: 'low', extra: 9, n: 3, d: 4 }, { heat: 'none', extra: 18, n: 1, d: 1 }],
-  'hs-4': [{ heat: 'hot', extra: 0, n: 7, d: 8 }, { heat: 'warm', extra: 0, n: 11, d: 12 }, { heat: 'cold', extra: 1, n: 8, d: 9 }, { heat: 'delicate', extra: 0, n: 2, d: 2 }],
+  'hs-4': [{ heat: 'hot', extra: 0, n: 7, d: 8 }, { heat: 'warm', extra: 0, n: 11, d: 12 }, { heat: 'cold', extra: 0, n: 8, d: 9 }, { heat: 'delicate', extra: 0, n: 2, d: 2 }],
   'hs-7': [{ heat: 'high', extra: 9, n: 4, d: 6 }, { heat: 'medium', extra: 9, n: 5, d: 7 }, { heat: 'low', extra: 18, n: 1, d: 3 }, { heat: 'none', extra: 0, n: 0, d: 0 }],
-  'hs-10': [{ heat: 'hot', extra: 0, n: 7, d: 8 }, { heat: 'warm', extra: 0, n: 13, d: 13 }, { heat: 'cold', extra: 1, n: 8, d: 9 }, { heat: 'delicate', extra: 0, n: 2, d: 2 }],
+  'hs-10': [{ heat: 'hot', extra: 0, n: 7, d: 8 }, { heat: 'warm', extra: 0, n: 13, d: 13 }, { heat: 'cold', extra: 0, n: 8, d: 9 }, { heat: 'delicate', extra: 0, n: 2, d: 2 }],
   'hs-28': [{ heat: 'hot', extra: 0, n: 0, d: 0 }, { heat: 'warm', extra: 0, n: 2, d: 2 }, { heat: 'cold', extra: 0, n: 1, d: 1 }, { heat: 'delicate', extra: 0, n: 0, d: 0 }],
   'hs-41': [{ heat: 'high', extra: 0, n: 5, d: 7 }, { heat: 'medium', extra: 9, n: 8, d: 9 }, { heat: 'low', extra: 18, n: 2, d: 3 }, { heat: 'none', extra: 0, n: 0, d: 0 }],
 };
@@ -74,7 +74,7 @@ let repSeq = 0;
 function rep(kind: ReportKind, text: string, ago: number, same = 0): MachineReport { return { id: 'r' + (++repSeq).toString(36), kind, text, at: -ago, same, mine: false }; }
 const REPORTS: Record<string, MachineReport[]> = {
   'hs-33': [rep('problem', 'Still wet · Medium · +9 min', 5 * H, 5), rep('worked', 'Worked · High', 15 * H), rep('problem', 'Still wet · Low', D, 1), rep('worked', 'Worked · Medium · +9 min', 2 * D)],
-  'hs-12': [rep('worked', 'Worked · Warm', 40 * M, 2), rep('worked', 'Worked · Cold', 3 * H), rep('worked', 'Worked · Hot', 6 * H, 1), rep('worked', 'Worked · Warm · +1 rinse', D)],
+  'hs-12': [rep('worked', 'Worked · Warm', 40 * M, 2), rep('worked', 'Worked · Cold', 3 * H), rep('worked', 'Worked · Hot', 6 * H, 1), rep('worked', 'Worked · Warm', D)],
   'hs-19': [rep('worked', 'Worked · Medium', H, 1), rep('worked', 'Worked · High', 5 * H), rep('worked', 'Worked · Low · +9 min', D, 1), rep('worked', 'Worked · Medium', 2 * D)],
   'hs-4': [rep('worked', 'Worked · Warm', 2 * H, 1), rep('worked', 'Worked · Cold', 7 * H), rep('worked', 'Worked · Warm', D, 1), rep('worked', 'Worked · Hot', 3 * D)],
   'hs-7': [rep('broken', 'Won’t start', 2 * H, 2), rep('broken', 'Won’t start', 5 * H), rep('broken', 'Won’t start', D, 1), rep('worked', 'Worked · Medium', 3 * D)],

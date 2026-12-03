@@ -25,20 +25,20 @@ describe('machine page restrictions with live data',()=>{
   expect(html).toContain(airDry?'Special care · no machine timer':'Start 30-min timer · Cold');
   if(!airDry){expect(html).toContain('Cycle time on the washer');expect(html).toContain('Change the setting first');}
  });
- it('keeps AI accessible and explains a broken machine timer restriction',async()=>{
+ it('a machine reported broken still lets the student time their load, with a warning',async()=>{
   const {m}=await setup();m.status='out';
   const {MachinePage}=await import('../src/student/MachinePage');
   const html=renderToStaticMarkup(createElement(MachinePage,{id:m.id}));
-  expect(html).toContain('Clothes tips (AI)');expect(html).toContain('shared reports mark this machine as out of order.');
-  expect(html).not.toContain('id="timer-duration"');
+  expect(html).toContain('Clothes tips (AI)');expect(html).toContain('Students reported this machine out of order.');
+  expect(html).toContain('id="timer-duration"');
   expect(m.status).toBe('out');expect(fetchMock).not.toHaveBeenCalled();
  });
- it.each(['in_use','out_of_service'] as const)('keeps AI accessible and explains WASH %s restrictions',async(availability)=>{
+ it.each(['in_use','out_of_service'] as const)('WASH %s warns but still allows a personal timer',async(availability)=>{
   const {m}=await setup();m.availability=availability;
   const {MachinePage}=await import('../src/student/MachinePage');
   const html=renderToStaticMarkup(createElement(MachinePage,{id:m.id}));
-  expect(html).toContain('Clothes tips (AI)');expect(html).toContain(availability==='in_use'?'WASH marks this machine as in use.':'WASH marks this machine as out of service.');
-  expect(html).not.toContain('id="timer-duration"');
+  expect(html).toContain('Clothes tips (AI)');expect(html).toContain(availability==='in_use'?'This machine may be in use.':'WASH lists this machine as out of service.');
+  expect(html).toContain('id="timer-duration"');
  });
  it('shows the latest backend condition after a refresh',async()=>{
   const {m}=await setup();

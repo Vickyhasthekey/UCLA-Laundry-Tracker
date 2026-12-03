@@ -44,7 +44,7 @@ it('restores the latest shared condition after a refresh while demo colors are o
   const { inventoryView } = await import('../src/lib/demo-inventory'); expect(inventoryView(m).status).toBe('free'); expect(m.status).toBe('out');
   const { MachinePage } = await import('../src/student/MachinePage'); const html = renderToStaticMarkup(createElement(MachinePage, { id: m.id }));
   expect(html).toContain('Shared status:'); expect(html).toContain('Problem reported.'); expect(html).toContain('Clothes tips (AI)');
-  expect(html).not.toContain('id="timer-duration"');
+  expect(html).toContain('id="timer-duration"'); expect(html).toContain('Students reported this machine out of order.'); // timers allowed with a warning
   S.demoNotice = false; expect(inventoryView(m).status).toBe('out');
 });
 it('uses the existing API machine ID for shared reports in demo mode', async () => {

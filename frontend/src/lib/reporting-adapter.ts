@@ -1,6 +1,6 @@
 // Translate Grace's reporting MVP into A's existing view models, preserving her UI.
 import { API_BASE, ApiError, call } from './transport';
-import type { ApiLoad, ClothesTips, DeviceSettings, LoadProfile, LoadsResponse, MachineDetail, MachineStatus, MachineSummary, Recommendations, ReportReason, RoomDetail, RoomSummary, Setting } from './api';
+import type { ApiLoad, ClothesTips, DeviceSettings, LoadProfile, LoadsResponse, MachineDetail, MachineStatus, MachineSummary, Recommendations, ReportReason, RoomDetail, RoomSummary, Setting, SettingStat } from './api';
 import { HEDRICK_ROOM } from './hedrick-layout';
 import { reporting, submission, describeReport, type Machine, type Report, type Submission } from './reporting-api';
 
@@ -24,6 +24,13 @@ function reportView(report: Report) {
     reason: report.symptom ? labels[report.symptom] || 'something_else' : null,
     setting: report.setting ? heat[report.setting] || null : null, extraMin: null, at: report.createdAt, sameCount: 0, description: describeReport(report) };
 }
+/** "Worked fine" reports per setting, from the machine's last 20 reports (the API has no stats endpoint).
+ *  Problem reports don't name a setting, so only the worked count is known: loads = worked. */
+export function workedBySetting(reports: Report[]): SettingStat[] {
+  const n = new Map<Setting, number>();
+  for (const r of reports) { const s = r.outcome === 'worked_fine' && r.setting ? heat[r.setting] : undefined; if (s) n.set(s, (n.get(s) || 0) + 1); }
+  return [...n].map(([setting, c]) => ({ setting, worked: c, loads: c, extraMin: null }));
+}
 const unavailable = <T,>(): Promise<T> => Promise.reject(new ApiError(501, 'This feature is a preview and is not connected yet.'));
 const kinds = new Map<string, Machine['type']>();
 async function detail(code: string): Promise<MachineDetail> {
@@ -31,7 +38,7 @@ async function detail(code: string): Promise<MachineDetail> {
   kinds.set(code, machine.type);
   return { ...summary(machine), roomId: machine.roomId, roomName: '', location: '', stackLabel: '', washId: '',
     statusUpdatedAt: machine.lastReportAt || '', lastReportAt: machine.lastReportAt, confidence: 1, staffNote: null,
-    openReportId: null, cycleMinutes: 0, best: null, samples: 0, settings: [], history: [],
+    openReportId: null, cycleMinutes: 0, best: null, samples: 0, settings: workedBySetting(result.recentReports), history: [],
     recentReports: result.recentReports.map(reportView), backendReason: machine.reason };
 }
 

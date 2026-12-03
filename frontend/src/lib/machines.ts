@@ -15,6 +15,17 @@ export const kindName = (k: Kind) => k === 'dryer' ? 'Dryer' : 'Washer';
 export const mName = (m: Machine) => m.label || `${kindName(m.kind)} ${m.num}`;
 export const isWorking = (m: Machine) => ['free', 'working', 'inuse'].includes(m.status);
 export const canStart = (m: Machine) => !m.mine && m.availability !== 'in_use' && m.availability !== 'out_of_service' && ['free', 'working', 'unknown', 'caution', 'review', 'unconfirmed'].includes(m.status);
+/** A personal timer can start on any live machine: reports can be wrong and the student is at the
+ *  machine. One running timer per machine per browser. Sample machines keep the demo's rules. */
+export const canTime = (m: Machine) => m.live ? !m.mine : canStart(m);
+/** Why a live machine might not be usable right now; shown next to the timer instead of blocking it. */
+export function timerWarning(m: Machine): string | null {
+  if (!m.live || m.mine) return null;
+  if (m.availability === 'out_of_service') return 'WASH lists this machine as out of service. If it works for you, you can still time your load.';
+  if (m.status === 'out') return 'Students reported this machine out of order. If it works for you, you can still time your load. Please report how it went.';
+  if (m.availability === 'in_use' || m.status === 'inuse') return 'This machine may be in use. If it’s free, you can still time your load.';
+  return null;
+}
 export const minsLeft = (ts: number | null | undefined) => Math.max(0, Math.ceil(((ts || 0) - now()) / M));
 export const lower = (s: string | null | undefined) => s ? s.charAt(0).toLowerCase() + s.slice(1) : '';
 
@@ -46,14 +57,14 @@ export const rowFor = (m: Machine, heat: Heat) => m.rows.find(r => r.heat === he
 export const heatShort = (k: Heat) => k === 'none' ? 'No heat' : HEAT_LABEL[k].replace(' heat', '');
 export function handParts(kind: Kind, s: Setting): [string, string] {
   if (kind === 'dryer') return [HEAT_LABEL[s.heat], s.extra ? `+${s.extra} min` : 'No extra time'];
-  return [`${HEAT_LABEL[s.heat]} wash`, s.extra ? '+1 rinse' : 'Normal'];
+  return [`${HEAT_LABEL[s.heat]} wash`, 'Normal cycle']; // washers have no extra rinse
 }
 export const settingText = (kind: Kind, s: Setting) => handParts(kind, s).join(' · ');
 export function shortSetting(kind: Kind, s: Setting) {
   if (kind === 'dryer') return `${heatShort(s.heat)}${s.extra ? ' · +' + s.extra + ' min' : ''}`;
-  return `${HEAT_LABEL[s.heat]}${s.extra ? ' · +1 rinse' : ''}`;
+  return HEAT_LABEL[s.heat];
 }
-export const rowSub = (kind: Kind, r: Row) => !r.d ? 'No reports' : kind === 'dryer' ? (r.extra ? `+${r.extra} min` : 'No extra time') : (r.extra ? '+1 rinse' : 'No extra rinse');
+export const rowSub = (kind: Kind, r: Row) => !r.d ? 'No reports' : kind === 'dryer' ? (r.extra ? `+${r.extra} min` : 'No extra time') : 'Normal cycle';
 
 export function tileLabel(m: Machine) {
   if (m.demoInventory) return ({free:'Free',working:'Working',inuse:'In use',caution:'Caution',review:'Under review',out:'Out of order',unconfirmed:'Unconfirmed',unknown:'Unknown'}[m.status]) + ' · demo';

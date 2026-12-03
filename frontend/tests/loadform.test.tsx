@@ -84,7 +84,7 @@ describe('AI result source line', () => {
     const w = S.machines.find(m => m.kind === 'washer')!;
     const withData = { ...w, live: true, rows: w.rows.map(r => r.heat === 'cold' ? { ...r, n: 4, d: 5 } : r) };
     const html = renderToStaticMarkup(createElement(SuggestionDetails, { m: withData, res }));
-    expect(html).toContain('worked 4 of 5 times on'); expect(html).not.toContain('no machine-specific');
+    expect(html).toContain('working fine 4 times on'); expect(html).not.toMatch(/\d+ of \d+ times/); expect(html).not.toContain('no machine-specific');
     const none = { ...w, live: true, rows: w.rows.map(r => ({ ...r, n: 0, d: 0 })) };
     expect(renderToStaticMarkup(createElement(SuggestionDetails, { m: none, res }))).toContain('no student reports for');
   });
