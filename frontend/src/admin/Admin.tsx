@@ -125,7 +125,7 @@ function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promis
   };
   return (
     <>
-      <header className="ahead row-sb"><span className="col"><h1>Reports</h1><p className="muted m0">What students reported in the last 30 days, newest first. Open one to set what students see.</p></span>
+      <header className="ahead row-sb"><h1>Reports</h1>
         {refresh ? <span className="row8"><span className="sm muted" aria-live="polite">{busy ? 'Updating…' : L.feed.at ? `Updated ${ago(L.feed.at)}` : ''}</span><button type="button" className={'rbtn light' + (busy ? ' busy' : '')} aria-label="Refresh reports" title="Refresh reports" disabled={busy} onClick={reload}>{I('refresh', 18)}</button></span> : null}
       </header>
       <div className="ins-filters">
