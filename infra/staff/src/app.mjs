@@ -1,6 +1,6 @@
 // Staff and inventory API (docs/staff-api.md). Pure request handling; storage is injected.
 import {
-  ApiError, adminStatus, bulkMachines, bulkReports, byNumber, days, isCode, isRoomId, machinePatch, newMachine, newRoom,
+  ApiError, adminStatus, bulkMachines, bulkReports, byNumber, days, isCode, isRoomId, machinePatch, newMachine, newRoom, removeReason,
   toAdminReport, toFloorPlan, toLayoutMachine,
 } from './validate.mjs';
 
@@ -52,6 +52,24 @@ export function createApp({ store, config, now = () => Date.now(), log = () => {
     const updated = await store.markMachineFixed(machine, at);
     if (!updated) fail(404, 'MACHINE_NOT_FOUND', 'Machine not found');
     return { updated, cleared };
+  }
+
+  const reportOr404 = async id => {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) fail(404, 'REPORT_NOT_FOUND', 'Report not found');
+    const item = await store.findReport(id);
+    if (!item || !item.machineCode) fail(404, 'REPORT_NOT_FOUND', 'Report not found');
+    return item;
+  };
+  /** Remove or restore one report, then have the reporting API recompute the machine's status. */
+  async function moderate(item, action, reason, email) {
+    const updated = action === 'remove'
+      ? (item.undoneAt ? null : await store.removeReport(item, new Date(now()).toISOString(), reason, email))
+      : (item.adminStatus === 'removed' ? await store.restoreReport(item) : null);
+    if (!updated) fail(409, action === 'remove' ? 'ALREADY_CLEARED' : 'NOT_REMOVED',
+      action === 'remove' ? 'This report was already undone, fixed or removed' : 'Only removed reports can be restored');
+    const machine = await store.findMachine(item.machineCode);
+    if (machine) await store.bumpReportVersion(machine);
+    return updated;
   }
 
   const routes = {
@@ -123,9 +141,24 @@ export function createApp({ store, config, now = () => Date.now(), log = () => {
       return respond(200, { updated: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results });
     },
 
-    'POST /admin/reports/bulk': async ({ event }) => {
+    'POST /admin/reports/{id}/remove': async ({ event, params, email }) => {
+      const reason = removeReason(event.body ? parseBody(event) : {});
+      return respond(200, toAdminReport(await moderate(await reportOr404(params.id), 'remove', reason, email)));
+    },
+
+    'POST /admin/reports/{id}/restore': async ({ params, email }) =>
+      respond(200, toAdminReport(await moderate(await reportOr404(params.id), 'restore', null, email))),
+
+    'POST /admin/reports/bulk': async ({ event, email }) => {
       const input = bulkReports(parseBody(event));
       const at = new Date(now()).toISOString(), results = [];
+      if (input.action) {
+        for (const id of input.ids) {
+          try { await moderate(await reportOr404(id), input.action, input.reason, email); results.push({ id, ok: true }); }
+          catch (error) { if (!(error instanceof ApiError)) throw error; results.push({ id, ok: false, error: error.message }); }
+        }
+        return respond(200, { updated: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results });
+      }
       for (const id of input.ids) {
         const item = await store.findReport(id);
         const updated = item?.machineCode ? await store.setReportAdminStatus(item, input.adminStatus, at) : null;

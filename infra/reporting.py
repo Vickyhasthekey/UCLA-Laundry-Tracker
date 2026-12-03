@@ -99,6 +99,8 @@ STAFF_ROUTES = [('StaffConfig', 'GET', '/staff-config', False), ('RoomLayout', '
                 ('AdminCreateMachine', 'POST', '/admin/machines', True),
                 ('AdminBulkMachines', 'POST', '/admin/machines/bulk', True),
                 ('AdminBulkReports', 'POST', '/admin/reports/bulk', True),
+                ('AdminRemoveReport', 'POST', '/admin/reports/{id}/remove', True),
+                ('AdminRestoreReport', 'POST', '/admin/reports/{id}/restore', True),
                 ('AdminCreateRoom', 'POST', '/admin/rooms', True)]
 STAFF_LOCAL_URLS = ['http://localhost:5175/admin', 'http://localhost:5177/admin']
 

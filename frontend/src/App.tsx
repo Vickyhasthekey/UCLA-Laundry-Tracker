@@ -11,6 +11,7 @@ import { I } from './components/ui';
 import { allRooms, byCode, clock, mName, room } from './lib/machines';
 import { apiEnabled } from './lib/api';
 import { syncLive } from './lib/live';
+import { DEMO_REPORTS, demoReportsOn, turnOffDemoReports } from './lib/demo-reports';
 import * as A from './lib/actions';
 import { AppPhone, WebPhone } from './student/Phones';
 import { Admin, AdminBoot } from './admin/Admin';
@@ -64,6 +65,9 @@ function route() {
 const PATH = location.pathname.replace(/\/+$/, '');
 const DEMO = PATH === '/demo', ADMIN = PATH === '/admin';
 const SOLO = !DEMO;
+const DEMO_DATA = apiEnabled && demoReportsOn();
+/** Shown wherever the generated demo reports are mixed in (outside /demo itself). */
+const DemoDataNote = () => DEMO_DATA && !DEMO ? <p className="demo-data-note" role="note"><b>Demo data</b> {DEMO_REPORTS.toLocaleString()} generated reports are mixed in, in this browser only. <button type="button" className="link" onClick={() => { turnOffDemoReports(); location.reload(); }}>Turn off</button></p> : null;
 
 initAppearance();
 
@@ -113,14 +117,14 @@ export default function App() {
     const loading = <div className="phone"><Screen dark><h1 className="title48 light">UCLA<br />Laundry Tracker</h1><div className="px24">{UI.live.state === 'error' ? <><p role="alert">{UI.live.error}</p><button className="btn b-yellow" onClick={() => syncLive()}>Retry connection</button></> : <p role="status">Loading laundry rooms…</p>}</div></Screen></div>;
     return SOLO ? <main className="solo">{loading}</main> : <main className="stage"><div className="phone-wrap">{loading}</div></main>;
   }
-  if (SOLO) return sf === 'admin' ? <>{apiEnabled ? null : <p className="px24 admin-note">Sample data: staff actions stay in this browser.</p>}<Admin /></> : (
-    <main className="solo"><div className={'phone' + (sf === 'web' ? ' web' : '')}>{sf === 'web' ? <WebPhone /> : <AppPhone />}</div></main>
+  if (SOLO) return sf === 'admin' ? <>{apiEnabled ? null : <p className="px24 admin-note">Sample data: staff actions stay in this browser.</p>}<DemoDataNote /><Admin /></> : (
+    <main className="solo"><DemoDataNote /><div className={'phone' + (sf === 'web' ? ' web' : '')}>{sf === 'web' ? <WebPhone /> : <AppPhone />}</div></main>
   );
   const views: [Surface, string, string][] = [['app', 'phone', 'Student app'], ['web', 'globe', 'QR website'], ['admin', 'monitor', 'Admin']];
   return (
     <>
       <header className="pbar">
-        <div className="pb-brand"><span className="app-i">{I('washer', 16)}</span><b>UCLA Laundry Tracker</b><em>{apiEnabled ? 'Live reporting · demo inventory' : 'Prototype'}</em></div>
+        <div className="pb-brand"><span className="app-i">{I('washer', 16)}</span><b>UCLA Laundry Tracker</b><em>{apiEnabled ? (DEMO_DATA ? `Live reporting · +${DEMO_REPORTS.toLocaleString()} demo reports` : 'Live reporting · demo inventory') : 'Prototype'}</em></div>
         <nav className="pb-tabs" aria-label="Prototype views">{views.map(([k, ic, l]) => (
           <a key={k} href={'#' + k} aria-label={l} className={sf === k ? 'on' : ''} aria-current={sf === k ? 'page' : undefined}>{I(ic, 16)}<span>{l}</span></a>))}
         </nav>

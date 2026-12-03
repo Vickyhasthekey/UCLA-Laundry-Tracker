@@ -85,7 +85,7 @@ function applyDetail(m: Machine, d: MachineDetail) {
     const st = d.settings.find(x => x.setting === heat);
     return { heat, extra: m.kind === 'dryer' ? st?.extraMin ?? 0 : st?.extraRinse ?? 0, n: st?.worked ?? 0, d: st?.loads ?? 0 };
   });
-  m.reports = d.recentReports.map(r => toReport(r, m.kind));
+  m.reports = d.recentReports.map(r => toReport(r, m.kind)); m.reportCount = d.reportCount ?? d.recentReports.length;
   m.history = d.history.map(h => ({ date: h.date, marks: Object.fromEntries(Object.entries(h.bySetting).map(([k, v]) => [k, v === 'worked' ? 'w' : 'p'])) }));
   m.issue = d.topReason ? { text: REASON_TEXT[d.topReason], count: Math.max(1, d.openReports), since: Date.parse(d.lastReportAt || d.statusUpdatedAt) || now() } : null;
   m.openReportId = d.openReportId; m.loads2w = d.samples; m.updatedAt = Date.parse(d.statusUpdatedAt) || now(); m.detailed = true;

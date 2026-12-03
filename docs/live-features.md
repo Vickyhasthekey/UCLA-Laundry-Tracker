@@ -146,3 +146,11 @@ URL are retained. No manual AWS Console configuration is required.
 - Browser clock simulation: elapsed timer shows completion and the reporting
   prompt without writing a report or changing shared machine health.
 - Mobile screens tested at 390 by 844 without horizontal overflow.
+
+## Demo data for presentations
+
+Opening the site at `/demo` mixes 1,000 generated reports (last 30 days, every live machine) into
+what the API returns, in that browser tab only: Best setting cards, recent reports, the admin inbox
+and Insights. They stay on for the tab (e.g. `/admin` after `/demo`) with a "Demo data · Turn off"
+banner. Nothing is sent to the server; staff actions on demo reports change only that browser
+(`frontend/src/lib/demo-reports.ts`). The same reports appear on every load.

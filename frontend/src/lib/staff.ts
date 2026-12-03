@@ -4,7 +4,8 @@ import { API_BASE, ApiError, call } from './transport';
 import type { Kind } from '../types';
 
 export type StaffStatus = 'working' | 'under_review' | 'out_of_order';
-export type ReportAdminStatus = 'new' | 'needs_check' | 'sent_to_wash' | 'fixed';
+export type ReportAdminStatus = 'new' | 'needs_check' | 'sent_to_wash' | 'fixed' | 'removed';
+export type RemoveReason = 'spam' | 'duplicate' | 'mistake' | 'abusive' | 'other';
 export interface Spot { x: number; y: number }
 export interface FloorPlan {
   width: number; height: number;
@@ -22,6 +23,7 @@ export interface StaffReport {
   id: string; machineCode: string; roomId: string; outcome: 'problem' | 'worked_fine'; symptoms: string[]; setting: string | null;
   createdAt: string; undoneAt: string | null; resolvedBy: 'student' | 'staff' | null; adminStatus: ReportAdminStatus;
   fixedAt?: string | null;
+  removedReason?: RemoveReason | null;
 }
 /** Fields staff can set on many machines at once. */
 export type BulkEdit = Pick<MachineEdit, 'staffStatus' | 'staffNote' | 'verified' | 'cycleMinutes'>;
@@ -113,6 +115,7 @@ export const staff = {
   setReport: (id: string, adminStatus: ReportAdminStatus) => admin<StaffReport>('PATCH', `/admin/reports/${encodeURIComponent(id)}`, { adminStatus }),
   bulkMachines: (body: { codes: string[]; set?: BulkEdit; fixed?: true }) => admin<BulkResult>('POST', '/admin/machines/bulk', body),
   bulkReports: (ids: string[], adminStatus: ReportAdminStatus) => admin<BulkResult>('POST', '/admin/reports/bulk', { ids, adminStatus }),
+  moderateReports: (ids: string[], action: 'remove' | 'restore', reason?: RemoveReason) => admin<BulkResult>('POST', '/admin/reports/bulk', action === 'remove' ? { ids, action, reason } : { ids, action }),
   addRoom: (hall: string, name?: string) => admin<{ roomId: string; hall: string; name: string }>('POST', '/admin/rooms', name ? { hall, name } : { hall }),
   editMachine: (code: string, edit: MachineEdit) => admin<LayoutMachine>('PATCH', `/admin/machines/${encodeURIComponent(code)}`, edit),
   markFixed: (code: string) => admin<{ machine: LayoutMachine; cleared: number }>('POST', `/admin/machines/${encodeURIComponent(code)}/fixed`),

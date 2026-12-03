@@ -455,3 +455,4 @@ html[data-theme="bruin-night"] .sc-bar i,html[data-theme="bruin-night"] .sc-conf
 html[data-theme="bruin-night"] .sc-step.on{color:#9CC8F5}
 html[data-theme="bruin-night"] .sc-step.on i{box-shadow:inset 0 0 0 3px #5AA2EE}
 html[data-theme="bruin-night"] .sc-step i{background:#163A6B}
+html[data-theme="bruin-night"] .link.danger{color:#FFA8A0}

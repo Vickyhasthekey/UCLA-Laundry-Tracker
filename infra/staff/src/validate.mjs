@@ -2,6 +2,9 @@
 export const TILE = { w: 32, h: 20 };
 export const STAFF_STATUSES = ['working', 'under_review', 'out_of_order'];
 export const ADMIN_STATUSES = ['new', 'needs_check', 'sent_to_wash', 'fixed'];
+/** Set only by Remove (moderation), never by PATCH. */
+export const REMOVED = 'removed';
+export const REMOVE_REASONS = ['spam', 'duplicate', 'mistake', 'abusive', 'other'];
 const MACHINE_FIELDS = ['type', 'number', 'label', 'location', 'stack', 'spot', 'washId', 'cycleMinutes', 'staffStatus', 'staffNote', 'verified'];
 const CREATE_FIELDS = ['roomId', 'code', 'type', 'number', 'label', 'location', 'stack', 'spot'];
 
@@ -159,9 +162,10 @@ export function toAdminReport(item) {
     createdAt: item.createdAt,
     undoneAt: item.undoneAt ?? null,
     resolvedBy: item.resolvedBy ?? (item.undoneAt ? 'student' : null),
-    adminStatus: ADMIN_STATUSES.includes(item.adminStatus) ? item.adminStatus : 'new',
+    adminStatus: ADMIN_STATUSES.includes(item.adminStatus) || item.adminStatus === REMOVED ? item.adminStatus : 'new',
     // When staff fixed it: set by Mark fixed or by moving the report to Fixed. Older fixes only have undoneAt.
-    fixedAt: item.fixedAt ?? (item.resolvedBy === 'staff' ? item.undoneAt ?? null : null),
+    fixedAt: item.adminStatus === REMOVED ? null : item.fixedAt ?? (item.resolvedBy === 'staff' ? item.undoneAt ?? null : null),
+    removedReason: item.adminStatus === REMOVED ? item.removedReason ?? 'other' : null,
   };
 }
 
@@ -205,10 +209,27 @@ export function bulkMachines(body) {
   return { codes: list, set: machinePatch(body.set, null) };
 }
 
+export function removeReason(body) {
+  object(body ?? {});
+  onlyKnown(body ?? {}, ['reason']);
+  const reason = body?.reason ?? 'other';
+  if (!REMOVE_REASONS.includes(reason)) invalid('reason must be spam, duplicate, mistake, abusive or other');
+  return reason;
+}
+
+/** { ids, adminStatus } moves reports in the inbox; { ids, action: "remove", reason } or { ids, action: "restore" } moderates. */
 export function bulkReports(body) {
   object(body);
-  onlyKnown(body, ['ids', 'adminStatus']);
-  return { ids: codes(body.ids, 'ids', isReportId), adminStatus: adminStatus({ adminStatus: body.adminStatus }) };
+  onlyKnown(body, ['ids', 'adminStatus', 'action', 'reason']);
+  const ids = codes(body.ids, 'ids', isReportId);
+  if (body.action !== undefined) {
+    if (body.adminStatus !== undefined) invalid('Send either adminStatus or action');
+    if (body.action === 'remove') return { ids, action: 'remove', reason: removeReason({ reason: body.reason }) };
+    if (body.action === 'restore' && body.reason === undefined) return { ids, action: 'restore' };
+    invalid('action must be remove or restore');
+  }
+  if (body.reason !== undefined) invalid('reason goes with action: remove');
+  return { ids, adminStatus: adminStatus({ adminStatus: body.adminStatus }) };
 }
 
 /** A new room: hall name (e.g. "Sproul Hall") and room name (default "Laundry Room"). */

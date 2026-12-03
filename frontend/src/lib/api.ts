@@ -28,6 +28,8 @@ export interface MachineDetail extends MachineSummary {
   statusUpdatedAt: string; lastReportAt: string | null; confidence: 1 | 2 | 3; staffNote: string | null;
   openReportId: string | null; cycleMinutes: number; best: Setting | null; samples: number;
   settings: SettingStat[]; history: HistoryDayDto[]; recentReports: RecentReport[];
+  /** Reports behind `settings` (the API returns the last 20; demo data adds more). */
+  reportCount?: number;
 }
 export interface LoadProfile {
   need: 'wash' | 'dry' | 'wash_dry'; thickness: 'thin' | 'mixed' | 'thick'; fabric: 'cotton' | 'synthetic' | 'mixed' | 'delicate';

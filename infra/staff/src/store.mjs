@@ -76,6 +76,35 @@ export function createStore({ db, tables }) {
       });
     },
 
+    /** Moderation: hide a report from students and from status (same undoneAt Grace's API ignores). */
+    removeReport(report, at, reason, by) {
+      return update({
+        TableName: tables.reports, Key: reportKey(report),
+        UpdateExpression: 'SET undoneAt = :at, resolvedBy = :staff, adminStatus = :removed, removedReason = :reason, removedAt = :at, removedBy = :by REMOVE fixedAt',
+        ConditionExpression: 'attribute_exists(reportKey) AND attribute_not_exists(undoneAt)',
+        ExpressionAttributeValues: { ':at': at, ':staff': 'staff', ':removed': 'removed', ':reason': reason, ':by': by },
+      });
+    },
+
+    /** Undo a removal; only reports staff removed can be restored. */
+    restoreReport(report) {
+      return update({
+        TableName: tables.reports, Key: reportKey(report),
+        UpdateExpression: 'SET adminStatus = :new REMOVE undoneAt, resolvedBy, removedReason, removedAt, removedBy',
+        ConditionExpression: 'attribute_exists(reportKey) AND adminStatus = :removed',
+        ExpressionAttributeValues: { ':new': 'new', ':removed': 'removed' },
+      });
+    },
+
+    /** Makes the reporting API recompute a machine's status after its reports changed. */
+    bumpReportVersion(machine) {
+      return update({
+        TableName: tables.machines, Key: machineKey(machine),
+        UpdateExpression: 'ADD reportVersion :one', ConditionExpression: 'attribute_exists(machineId)',
+        ExpressionAttributeValues: { ':one': 1 },
+      });
+    },
+
     /** New room; false if one with that id already exists. */
     async putRoom(item) {
       try {

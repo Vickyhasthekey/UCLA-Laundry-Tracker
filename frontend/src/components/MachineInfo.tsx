@@ -71,7 +71,7 @@ const HEAT_ORDER: Record<Kind, Heat[]> = { dryer: ['high', 'medium', 'low', 'non
 export function SettingCard({ m, set, onSet }: { m: Machine; set?: Setting; onSet?: (s: Setting) => void }) {
   const live = !!m.live, rows = HEAT_ORDER[m.kind].map(h => rowFor(m, h)).filter((r): r is NonNullable<typeof r> => !!r);
   const has = rows.some(r => r.d), best = has ? bestRow(m) : null, max = Math.max(1, ...rows.map(r => r.n));
-  const total = live ? m.reports.length : rows.reduce((t, r) => t + r.d, 0);
+  const total = live ? m.reportCount ?? m.reports.length : rows.reduce((t, r) => t + r.d, 0);
   const dots = total >= 15 ? 3 : total >= 6 ? 2 : total ? 1 : 0;
   const extras = EXTRAS[m.kind], dryer = m.kind === 'dryer';
   const extraLabel = (e: number) => e ? `+${e}` : 'None';

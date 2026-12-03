@@ -74,7 +74,7 @@ Reports from every room, newest first, for the inbox. `days` 1–30, default 14.
 } ] }
 ```
 
-- `adminStatus`: `new` (default when missing), `needs_check`, `sent_to_wash`, `fixed`.
+- `adminStatus`: `new` (default when missing), `needs_check`, `sent_to_wash`, `fixed`, or `removed` (moderation, below).
 - `resolvedBy`: `student` (the reporter undid it), `staff` (cleared by Mark fixed) or null.
 - `fixedAt`: when staff fixed it, by Mark fixed or by moving it to Fixed (the first time; moving it out
   of Fixed clears it). Older fixes fall back to `undoneAt`. Insights uses it for the median time to fix.
@@ -117,6 +117,16 @@ on its own: `{ "updated": 19, "failed": 1, "results": [{ "code", "ok", "error"?,
 `{ "ids": [...], "adminStatus": "needs_check" }` (up to 100) → the same `{ updated, failed, results }`.
 Fixed records `fixedAt` like the single-report route.
 
+### `POST /admin/reports/{id}/remove` and `/restore`
+Moderation. Remove: `{ "reason": "spam" | "duplicate" | "mistake" | "abusive" | "other" }` (default other).
+Sets the same `undoneAt` the reporting API ignores, plus `resolvedBy: "staff"`, `adminStatus: "removed"`,
+`removedReason`, `removedAt`, `removedBy` (staff email), then bumps the machine's `reportVersion` so its
+status is recomputed: students stop seeing the report and it stops counting. 409 `ALREADY_CLEARED` if the
+student undid it or it was already fixed or removed. Restore (no body) undoes a removal only (409
+`NOT_REMOVED` otherwise) and returns the report to `new`. `removed` can't be set through PATCH.
+Bulk: `POST /admin/reports/bulk` with `{ "ids": [...], "action": "remove", "reason": "spam" }` or
+`{ "ids": [...], "action": "restore" }`.
+
 ### `POST /admin/rooms`
 Add a room: `{ "hall": "Sproul Landing", "name"?: "Laundry Room" }` → 201 `{ "roomId", "hall", "name" }`.
 The id is made from the names (`sproul-landing`; a room name other than "Laundry Room" is added:
@@ -130,7 +140,7 @@ No new tables. Extra attributes on existing items:
 - Rooms: `floorPlan`, `layoutVerified`.
 - Machines: `number`, `location`, `stack`, `spot`, `washId`, `cycleMinutes`, `staffStatus`, `staffNote`,
   `staffUpdatedAt`, `inventoryVerified`.
-- Reports: `adminStatus`, `resolvedBy`, `fixedAt`.
+- Reports: `adminStatus`, `resolvedBy`, `fixedAt`, `removedReason`, `removedAt`, `removedBy`.
 
 `infra/seed_hedrick.py` fills the layout attributes for Hedrick Summit only where they're missing
 (`if_not_exists`), so a redeploy never overwrites what staff edited.

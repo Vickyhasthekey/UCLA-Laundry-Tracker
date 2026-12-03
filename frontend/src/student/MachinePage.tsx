@@ -72,7 +72,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   const best = m ? bestRow(m) : { heat: 'medium' as const, extra: 0, n: 0, d: 0 };
   const [set, setSet] = useState<Setting>(() => (S.preset && S.preset[id]) || { heat: best.heat, extra: best.extra });
   const [minutes, setMinutes] = useState(() => String(S.durations?.[id] ?? m?.cycleMin ?? 30));
-  const mapRef = useRef<HTMLElement>(null);
+  const [showLoc, setShowLoc] = useState(false);
   const live = !!m?.live;
   // Runs again when API data replaces the sample machine (e.g. a QR link opened before it loaded).
   useEffect(() => { if (!live) return; refreshMachine(id); const roomId = byId(id)?.room; if (!roomId) return; refreshAvailability(roomId); const t = setInterval(() => refreshAvailability(roomId), 60e3); return () => clearInterval(t); }, [id, live]);
@@ -80,7 +80,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   const extraMinutes = m.kind === 'dryer' ? set.extra : 0;
 
   const displayed = inventoryView(m);
-  const [lead, rest] = sentence(displayed), R = room(m.room), startable = canTime(m), warning = timerWarning(m), watching = !!S.watch[id];
+  const [lead, rest] = sentence(m), R = room(m.room), startable = canTime(m), warning = timerWarning(m), watching = !!S.watch[id];
   const doneLoad = S.loads.find(l => l.machineId === id && l.done);
   const [main, circ] = handParts(m.kind, best), total = m.rows.reduce((t, r) => t + r.d, 0);
   const notify = () => web ? sheet('getApp') : A.toggleWatch(m);
@@ -104,7 +104,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
     </section>
   );
   const mapSec = (
-    <section className="sec" key="map" ref={mapRef}>
+    <section className="sec locsec" key="map" id="machine-location">
       <div className="mapcard"><div className="mc-h"><b>{m.loc}</b>{m.stack ? <span className="sm muted">{m.stack}</span> : null}</div>
         {R.hasMap ? <FloorMap roomId={m.room} selected={m.id} onPick={x => { if (x.id !== m.id) replaceTop('machine', { id: x.id }); }} /> : <p className="sm muted">This room isn’t mapped yet.</p>}
       </div>
@@ -114,18 +114,17 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
     <Screen pb={doneLoad ? 250 : 60} overlay={doneLoad ? <RateTray load={doneLoad} /> : null}>
       <div className="topbar">
         <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{R.name}</span></div>
-        <IconBtn icon="pin" label="Show on map" onClick={() => mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
+        <span className={showLoc ? 'pin-on' : ''}><IconBtn icon="pin" label={showLoc ? 'Hide location' : 'Show location'} onClick={() => setShowLoc(!showLoc)} /></span>
       </div>
       <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={displayed} /></div>
-      <div className="loc">{I('pin', 16)}<span>{m.loc}</span></div>
+      {showLoc ? mapSec : null}
       <p className="status"><b>{lead}</b> {rest}</p>
-      {displayed.demoInventory ? <><DemoNote>Sample colors only. Reports, AI tips and personal timers stay connected.</DemoNote><p className="sm px24"><b>Shared status:</b> {sentence(m).join(' ')}</p></> : null}
       {!m.live ? <DemoNote>Sample machines for the floor map. Reports and timers stay in this browser.</DemoNote> : null}
-      {live ? <div className="px24"><button className="link" onClick={() => refreshMachine(id)}>Refresh reports</button><p className="sm"><b>WASH availability: {availabilityText(m.availability)}</b>{m.availabilityAt ? ` · checked ${new Date(m.availabilityAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : m.availabilityState === 'not_configured' ? ' · room code not added yet' : ' · could not retrieve live status'}</p>{m.mine ? <p className="sm">Your personal timer does not change this machine’s reported status.</p> : null}{UI.live.error ? <p role="alert">{UI.live.error}</p> : null}</div> : null}
+      {live ? <div className="px24"><p className="sm"><b>WASH availability: {availabilityText(m.availability)}</b>{m.availabilityAt ? ` · checked ${new Date(m.availabilityAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : m.availabilityState === 'not_configured' ? ' · room code not added yet' : ' · could not retrieve live status'}</p>{m.mine ? <p className="sm">Your personal timer does not change this machine’s reported status.</p> : null}{UI.live.error ? <p role="alert">{UI.live.error}</p> : null}</div> : null}
       {!live && m.status === 'caution' ? <button type="button" className="caret" disabled={!!m.sameMine} onClick={() => A.sameHere(m)}><i />{m.sameMine ? 'Added your report. Thanks.' : 'Same here? Tap to add your report'}</button> : null}
       {m.status === 'unconfirmed' ? <div className="ask"><h3>Is it still broken?</h3><div className="row2"><Btn kind="grey" full onClick={() => A.confirmUnconf(m, true)}>Still broken</Btn><Btn full onClick={() => A.confirmUnconf(m, false)}>Works now</Btn></div></div> : null}
       <div className="actions">{acts}</div>
-      {startable ? [bestSec, mapSec] : [mapSec, bestSec]}
+      {bestSec}
       {live && !m.history?.length ? null : <section className="sec"><History m={m} /></section>}
       <section className="sec">
         <div className="sec-head"><h3>Recent reports</h3></div>

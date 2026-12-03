@@ -47,6 +47,9 @@ function fakeStore() {
     async listReportsSince(since) { return copy(reports.filter(r => r.createdAt >= since)); },
     async findReport(id) { return copy(reports.find(r => r.reportId === id) ?? null); },
     async setReportAdminStatus(r, status, at) { const item = reports.find(x => x.reportKey === r.reportKey); item.adminStatus = status; if (status === 'fixed') item.fixedAt ??= at; else delete item.fixedAt; return copy(item); },
+    async removeReport(r, at, reason, by) { const item = reports.find(x => x.reportKey === r.reportKey); if (!item || item.undoneAt) return null; Object.assign(item, { undoneAt: at, resolvedBy: 'staff', adminStatus: 'removed', removedReason: reason, removedAt: at, removedBy: by }); delete item.fixedAt; return copy(item); },
+    async restoreReport(r) { const item = reports.find(x => x.reportKey === r.reportKey); if (!item || item.adminStatus !== 'removed') return null; for (const k of ['undoneAt', 'resolvedBy', 'removedReason', 'removedAt', 'removedBy']) delete item[k]; item.adminStatus = 'new'; return copy(item); },
+    async bumpReportVersion(m) { calls.push('bump:' + m.code); const item = machines.find(x => x.machineId === m.machineId); item.reportVersion = (item.reportVersion ?? 0) + 1; return copy(item); },
     async listMachineReports(machineId) { return copy(reports.filter(r => r.machineId === machineId)); },
     async resolveReport(r, at) {
       calls.push('resolveReport');
@@ -122,7 +125,7 @@ test('reports inbox is newest first, filtered by days, and derives resolvedBy', 
   assert.deepEqual(result.body.reports.map(r => r.id), ['r1', 'r4', 'r2', 'r3']);
   const [r1, r4, r2, r3] = result.body.reports;
   assert.deepEqual(r1, { id: 'r1', machineCode: 'hs-2', roomId: 'hedrick-summit', outcome: 'problem', symptoms: ['wont_start', 'leaking'],
-    setting: null, createdAt: ago(1), undoneAt: null, resolvedBy: null, adminStatus: 'new', fixedAt: null });
+    setting: null, createdAt: ago(1), undoneAt: null, resolvedBy: null, adminStatus: 'new', fixedAt: null, removedReason: null });
   assert.equal(r2.resolvedBy, 'student');
   assert.deepEqual(r2.symptoms, ['wont_start']);
   assert.equal(r3.setting, 'warm');
@@ -357,4 +360,57 @@ test('staff add a room that the reporting API will list', async () => {
   assert.equal((await call('POST /admin/rooms', { body: { hall: '!!!' } })).status, 400);
   assert.equal((await call('POST /admin/rooms', { body: { hall: 'X', floorPlan: {} } })).status, 400);
   assert.equal((await call('POST /admin/rooms', { body: { hall: 'Y' }, auth: null })).status, 401);
+});
+
+test('staff remove a report with a reason; students stop seeing it and the machine status is recomputed', async () => {
+  const { call, store, logs } = setup();
+  const before = store.machines.find(m => m.code === 'hs-2').reportVersion;
+  const res = await call('POST /admin/reports/{id}/remove', { params: { id: 'r1' }, body: { reason: 'spam' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual([res.body.adminStatus, res.body.removedReason, res.body.resolvedBy, res.body.fixedAt], ['removed', 'spam', 'staff', null]);
+  const saved = store.reports.find(r => r.reportId === 'r1');
+  assert.ok(saved.undoneAt, 'undoneAt hides it from the reporting API');
+  assert.equal(saved.removedBy, 'staff@g.ucla.edu');
+  assert.equal(store.machines.find(m => m.code === 'hs-2').reportVersion, before + 1);
+  assert.equal((await call('POST /admin/reports/{id}/remove', { params: { id: 'r1' }, body: { reason: 'spam' } })).status, 409, 'already removed');
+  assert.equal((await call('POST /admin/reports/{id}/remove', { params: { id: 'r2' } })).status, 409, 'the student already undid it');
+  assert.equal((await call('POST /admin/reports/{id}/remove', { params: { id: 'r4' }, body: { reason: 'rude' } })).status, 400);
+  assert.equal((await call('POST /admin/reports/{id}/remove', { params: { id: 'r4' }, auth: null })).status, 401);
+  assert.ok(logs.some(l => l.route === 'POST /admin/reports/{id}/remove' && l.staff === 'staff@g.ucla.edu'));
+});
+
+test('a removed report can be restored, and only removed ones', async () => {
+  const { call, store } = setup();
+  await call('POST /admin/reports/{id}/remove', { params: { id: 'r1' }, body: { reason: 'mistake' } });
+  const res = await call('POST /admin/reports/{id}/restore', { params: { id: 'r1' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual([res.body.adminStatus, res.body.undoneAt, res.body.resolvedBy, res.body.removedReason], ['new', null, null, null]);
+  assert.equal(store.reports.find(r => r.reportId === 'r1').undoneAt, undefined);
+  assert.equal((await call('POST /admin/reports/{id}/restore', { params: { id: 'r4' } })).status, 409);
+});
+
+test('bulk remove and restore', async () => {
+  const { call } = setup();
+  const res = await call('POST /admin/reports/bulk', { body: { ids: ['r1', 'r4', 'r2', 'nope'], action: 'remove', reason: 'duplicate' } });
+  assert.deepEqual([res.body.updated, res.body.failed], [2, 2]);
+  const back = await call('POST /admin/reports/bulk', { body: { ids: ['r1', 'r4'], action: 'restore' } });
+  assert.equal(back.body.updated, 2);
+  for (const body of [{ ids: ['r1'], action: 'delete' }, { ids: ['r1'], action: 'remove', adminStatus: 'fixed' }, { ids: ['r1'], adminStatus: 'fixed', reason: 'spam' }, { ids: ['r1'], action: 'restore', reason: 'spam' }])
+    assert.equal((await call('POST /admin/reports/bulk', { body })).status, 400, JSON.stringify(body));
+  assert.equal((await call('PATCH /admin/reports/{id}', { params: { id: 'r1' }, body: { adminStatus: 'removed' } })).status, 400, 'removed is set only by Remove');
+});
+
+test('remove and restore write the expressions Grace\'s API relies on', async () => {
+  const sent = [];
+  const db = { send: async command => { sent.push(command.input); return { Attributes: { ok: true } }; } };
+  const store = createStore({ db, tables: { rooms: 'R', machines: 'M', reports: 'P' } });
+  await store.removeReport({ machineId: 'h:hs-2', reportKey: 'k' }, 'T', 'spam', 'a@b');
+  await store.restoreReport({ machineId: 'h:hs-2', reportKey: 'k' });
+  await store.bumpReportVersion({ roomId: 'h', machineId: 'h:hs-2' });
+  assert.match(sent[0].UpdateExpression, /SET undoneAt = :at, resolvedBy = :staff, adminStatus = :removed/);
+  assert.match(sent[0].ConditionExpression, /attribute_not_exists\(undoneAt\)/);
+  assert.match(sent[1].UpdateExpression, /REMOVE undoneAt, resolvedBy/);
+  assert.match(sent[1].ConditionExpression, /adminStatus = :removed/);
+  assert.equal(sent[2].UpdateExpression, 'ADD reportVersion :one');
+  assert.equal(sent[2].TableName, 'M');
 });

@@ -46,7 +46,8 @@ class ReportingTemplateTests(unittest.TestCase):
                                        ('GET', '/admin/reports'), ('PATCH', '/admin/reports/{id}'),
                                        ('PATCH', '/admin/machines/{code}'), ('POST', '/admin/machines/{code}/fixed'),
                                        ('POST', '/admin/machines'), ('POST', '/admin/machines/bulk'),
-                                       ('POST', '/admin/reports/bulk'), ('POST', '/admin/rooms')})
+                                       ('POST', '/admin/reports/bulk'), ('POST', '/admin/rooms'),
+                                       ('POST', '/admin/reports/{id}/remove'), ('POST', '/admin/reports/{id}/restore')})
         for (method, path), properties in events.items():
             self.assertEqual(properties['ApiId'], {'Ref': 'Api'})
             if path.startswith('/admin'):

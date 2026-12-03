@@ -8,7 +8,7 @@ import { PlanShapes } from '../components/FloorMap';
 import { planFor } from '../lib/floorplan';
 import { ago, allRooms, byId, counts, kindName, mName, room, roomSub, sentence, tileCls } from '../lib/machines';
 import { apiEnabled } from '../lib/transport';
-import { finishSignIn, signIn, signOut, staffEmail, type Spot } from '../lib/staff';
+import { finishSignIn, signIn, signOut, staffEmail, type RemoveReason, type Spot } from '../lib/staff';
 import { openWash, washText, washToast } from '../lib/wash';
 import * as A from '../lib/actions';
 import * as L from './staffActions';
@@ -19,7 +19,9 @@ import type { AdminPage, AdminStatus, Kind, Machine, Status } from '../types';
 const LIVE = apiEnabled;
 
 const RSTAT: AdminStatus[] = ['New', 'Needs a check', 'Sent to WASH', 'Fixed'];
-const RP: Record<AdminStatus, string> = { 'New': 'ink', 'Needs a check': 'dash', 'Sent to WASH': 'blue', 'Fixed': 'green' };
+const RP: Record<AdminStatus, string> = { 'New': 'ink', 'Needs a check': 'dash', 'Sent to WASH': 'blue', 'Fixed': 'green', 'Removed': 'dash removed' };
+const REASONS: [RemoveReason, string][] = [['spam', 'Spam or a joke'], ['duplicate', 'Duplicate'], ['mistake', 'Wrong machine or a mistake'], ['abusive', 'Abusive'], ['other', 'Other']];
+const reasonText = (r?: string | null) => REASONS.find(([k]) => k === r)?.[1] || 'Other';
 const MP: Record<Status, [string, string]> = { free: ['green', 'Working'], working: ['green', 'Reported working'], unknown: ['dash', 'Unknown'], inuse: ['green', 'Working · in use'], caution: ['yellow', 'Caution'], review: ['yellow', 'Under review'], out: ['coral', 'Out of order'], unconfirmed: ['dash', 'Unconfirmed'] };
 const SOPTS: [Status, string][] = LIVE
   ? [['unknown', 'Use student reports'], ['free', 'Working'], ['review', 'Under review'], ['out', 'Out of order']]
@@ -96,8 +98,9 @@ function SkeletonRows() {
 }
 
 const OPEN: AdminStatus[] = ['New', 'Needs a check'];
-const TABS = ['Open', ...RSTAT, 'All'];
-const inTab = (st: AdminStatus, tab: string) => tab === 'All' || (tab === 'Open' ? OPEN.includes(st) : st === tab);
+const TABS = ['Open', ...RSTAT, 'Removed', 'All'];
+const inTab = (st: AdminStatus, tab: string) => tab === 'All' ? st !== 'Removed' : tab === 'Open' ? OPEN.includes(st) : st === tab;
+const showRemove = (ids: string[]) => { UI.modal = { type: 'remove', ids }; emit(); };
 /** The inbox as filtered now (tab and room), newest first. The report page steps through this list. */
 function inboxList() {
   const tab = UI.admin.tab, rid = UI.admin.inboxRoom || 'all';
@@ -117,6 +120,11 @@ function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promis
     setWorking(true); const res = await L.bulkSetReports(chosen, status); setWorking(false);
     toast(res.error || res.text || ''); if (!res.error) clearSel('rsel');
   };
+  const restoreAll = async () => {
+    if (!LIVE) { L.sampleRemove(chosen, null); toast(`${chosen.length} reports restored.`); clearSel('rsel'); return; }
+    setWorking(true); const res = await L.restoreReports(chosen); setWorking(false);
+    toast(res.error || res.text || ''); if (!res.error) clearSel('rsel');
+  };
   const fixAll = async () => {
     const ms = [...new Set(chosen.map(r => r.machineId))].map(id => byId(id)).filter((m): m is Machine => !!m);
     if (!LIVE) { L.sampleBulkFixed(ms); toast(`${ms.length} machines marked fixed.`); clearSel('rsel'); return; }
@@ -133,8 +141,10 @@ function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promis
         <label className="ins-select"><span className="sr">Room</span><select value={rid} onChange={e => { UI.admin.inboxRoom = e.target.value; emit(); }}><option value="all">All rooms</option>{allRooms().map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
       </div>
       {sel.length ? <div className="bulkbar" role="toolbar" aria-label="Selected reports"><b>{sel.length} selected</b>
-        {RSTAT.map(st => <Btn key={st} kind="grey" small disabled={working} onClick={() => bulk(st)}>{st}</Btn>)}
-        <Btn small disabled={working} onClick={fixAll}>Mark their machines fixed</Btn>
+        {tab === 'Removed' ? <Btn small disabled={working} onClick={restoreAll}>Restore</Btn> : <>
+          {RSTAT.map(st => <Btn key={st} kind="grey" small disabled={working} onClick={() => bulk(st)}>{st}</Btn>)}
+          <Btn small disabled={working} onClick={fixAll}>Mark their machines fixed</Btn>
+          <Btn kind="grey" small disabled={working} onClick={() => showRemove(sel)}>Remove…</Btn></>}
         <button type="button" className="link" onClick={() => clearSel('rsel')}>Clear</button></div> : null}
       <div className="card table">{loading && !S.adminReports.length ? <SkeletonRows /> : list.length ? (
         <table className="atable stack">
@@ -175,6 +185,7 @@ function ReportDetail({ id }: { id: string }) {
     if (!LIVE) { A.markFixed(m); setSt('free'); setNote(''); toast(`${mName(m)} marked fixed. Students who reported it get an alert.`); return; }
     if (await act(L.markFixed(m), `${mName(m)} marked fixed. Its reports are cleared.`)) { setSt('unknown'); setNote(''); }
   };
+  const restoreOne = () => LIVE ? act(L.restoreReports([r]).then(x => x.error), 'Report restored. It counts again.') : (L.sampleRemove([r], null), toast('Report restored.'));
   const save = () => LIVE ? act(L.saveStatus(m, st, note, r), 'Status saved. Students see it now.') : (A.setMachineStatus(m, st, note.trim()), toast('Status saved. Students see it now.'));
   return (
     <>
@@ -190,6 +201,9 @@ function ReportDetail({ id }: { id: string }) {
           <div className="card"><div className="row8"><RPill s={r.status} /><span className="sm muted">Student report</span></div>
             <h2>{r.problem}</h2><p className="sm muted m0">Reported {ago(r.at)}{r.setting ? ' · ' + r.setting : ''}</p>
             {r.details ? <blockquote>“{r.details}”</blockquote> : null}
+            {r.status === 'Removed' ? <div className="removed-note"><b>Removed · {reasonText(r.removedReason)}</b><span className="sm">Students don’t see it and it doesn’t count toward the status.</span>
+              <Btn kind="grey" small onClick={restoreOne}>Restore report</Btn></div>
+              : <button type="button" className="link danger mt12" onClick={() => showRemove([r.id])}>Remove this report…</button>}
             {others.length ? <div className="mt12"><p className="sm m0">Other reports for this machine <b className="cnt">{others.length}</b></p>
               <ul className="others">{others.slice(0, 5).map(x => <li key={x.id}><button type="button" className="link" onClick={() => nav('report', { reportId: x.id })}>{x.problem}</button><span className="sm muted"> · {ago(x.at)}</span> <RPill s={x.status} /></li>)}</ul>
             </div> : <p className="sm muted m0 mt12">No other reports for this machine.</p>}
@@ -330,6 +344,8 @@ function LiveEditModal({ m }: { m: Machine }) {
       <p className="lbl-a">Position on the floor map</p>
       <SpotPicker m={{ ...m, num: parseInt(num, 10) || m.num }} spot={spot} setSpot={setSpot} />
       <label className="checkrow"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /><span>I checked this in the room: number, type, position and WASH ID are right</span></label>
+      <h3 className="h3-a">Recent reports</h3>
+      <MachineReports m={m} />
       <h3 className="h3-a">Status students see</h3>
       <StatusRadios st={st} setSt={setSt} />
       {st !== 'unknown' ? <><label className="lbl-a" htmlFor="enote">Note students will see</label><input id="enote" className="inp" value={note} maxLength={140} placeholder="e.g. Technician coming Thursday" onChange={e => setNote(e.target.value)} /></> : null}
@@ -422,6 +438,49 @@ function BulkModal({ ids, mode }: { ids: string[]; mode: 'status' | 'cycle' | 'f
   );
 }
 
+/** Remove reports (moderation) with a reason. */
+function RemoveModal({ ids }: { ids: string[] }) {
+  const rs = S.adminReports.filter(r => ids.includes(r.id)).concat(ids.filter(id => !S.adminReports.some(r => r.id === id)).map(id => {
+    const f = L.feed.facts.find(x => x.id === id); return { id, machineId: f?.machineId || '', problem: '', details: '', at: f?.at || 0, status: 'New' as AdminStatus };
+  }));
+  const [reason, setReason] = useState<RemoveReason>('spam'), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const n = rs.length;
+  const remove = async () => {
+    if (!LIVE) { L.sampleRemove(rs, reason); UI.admin.rsel = []; UI.modal = null; toast(`${n} ${n === 1 ? 'report' : 'reports'} removed.`); return; }
+    setBusy(true); const res = await L.removeReports(rs, reason); setBusy(false);
+    if (res.error) { setErr(res.error); return; }
+    UI.admin.rsel = []; UI.modal = null; toast(res.text || '');
+  };
+  return (
+    <>
+      <h2 className="m0">Remove {n === 1 ? 'this report' : `${n} reports`}?</h2>
+      <p className="sm muted m0">Students won’t see {n === 1 ? 'it' : 'them'}, and {n === 1 ? 'it stops' : 'they stop'} counting toward the machine’s status. You can restore {n === 1 ? 'it' : 'them'} from the Removed tab.</p>
+      <div className="stack8" role="radiogroup" aria-label="Reason">
+        {REASONS.map(([k, l]) => <button type="button" key={k} role="radio" aria-checked={reason === k ? 'true' : 'false'} className={'sopt' + (reason === k ? ' sel' : '')} onClick={() => setReason(k)}><span className="radio" /><span>{l}</span></button>)}
+      </div>
+      {err ? <p className="err" role="alert">{err}</p> : null}
+      <div className="row2"><Btn kind="grey" full onClick={() => { UI.modal = null; emit(); }}>Cancel</Btn><Btn full disabled={busy} onClick={remove}>{busy ? 'Removing…' : 'Remove'}</Btn></div>
+    </>
+  );
+}
+
+/** Live edit: the machine's recent reports, each removable or restorable (moderation). */
+function MachineReports({ m }: { m: Machine }) {
+  const facts = L.feed.facts.filter(f => f.machineId === m.id && !f.byStudent).sort((a, b) => b.at - a.at).slice(0, 8);
+  const [busy, setBusy] = useState('');
+  if (!facts.length) return <p className="sm muted m0">No reports in the last 30 days.</p>;
+  const restore = async (id: string) => { setBusy(id); const res = await L.restoreReports([{ id, machineId: m.id, problem: '', details: '', at: 0, status: 'Removed' }]); setBusy(''); toast(res.error || 'Report restored.'); };
+  return (
+    <ul className="mreports">{facts.map(f => (
+      <li key={f.id} className={f.removed ? 'gone' : ''}>
+        <span>{f.problem ? f.labels.join(' · ') || 'Problem' : `Worked fine${f.setting ? ' · ' + f.setting.replace('_', ' ').replace(/^./, c => c.toUpperCase()) : ''}`}<em className="sm muted"> · {ago(f.at)}{f.removed ? ` · removed (${reasonText(f.removedReason).toLowerCase()})` : ''}</em></span>
+        {f.removed ? <button type="button" className="link" disabled={busy === f.id} onClick={() => restore(f.id)}>Restore</button>
+          : <button type="button" className="link danger" onClick={() => showRemove([f.id])}>Remove</button>}
+      </li>))}
+    </ul>
+  );
+}
+
 function AddRoomModal() {
   const [hall, setHall] = useState(''), [name, setName] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const add = async () => {
@@ -448,7 +507,7 @@ function Modal() {
   const close = () => { UI.modal = null; emit(); };
   const em = md.type === 'edit' ? byId(md.id) : undefined;
   const body = md.type === 'edit' ? (em ? <EditModal key={md.id} m={em} /> : null) : md.type === 'add' ? <AddModal /> : md.type === 'addRoom' ? <AddRoomModal />
-    : md.type === 'bulk' ? <BulkModal ids={md.ids || []} mode={md.mode || 'status'} /> : <QrModal />;
+    : md.type === 'bulk' ? <BulkModal ids={md.ids || []} mode={md.mode || 'status'} /> : md.type === 'remove' ? <RemoveModal ids={md.ids || []} /> : <QrModal />;
   return <><div className="modal-scrim" onClick={close} /><div className="modal" role="dialog" aria-modal="true">{body}</div></>;
 }
 

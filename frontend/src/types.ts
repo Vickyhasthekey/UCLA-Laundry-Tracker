@@ -64,6 +64,8 @@ export interface Machine {
   availabilityAt?: string | null;
   availabilityState?: import('./lib/availability').AvailabilityResult['state'];
   loads2w: number;
+  /** Live: how many reports the What worked counts come from. */
+  reportCount?: number;
   updatedAt: number;
   endsAt: number | null;
   startedAt?: number | null;
@@ -102,7 +104,7 @@ export interface Load {
   push?: boolean;
 }
 
-export type AdminStatus = 'New' | 'Needs a check' | 'Sent to WASH' | 'Fixed';
+export type AdminStatus = 'New' | 'Needs a check' | 'Sent to WASH' | 'Fixed' | 'Removed';
 
 export interface AdminReport {
   id: string;
@@ -113,6 +115,10 @@ export interface AdminReport {
   status: AdminStatus;
   fromMe?: boolean;
   setting?: string;
+  /** Why staff removed it (moderation). */
+  removedReason?: string | null;
+  /** Generated for /demo; changes stay in this browser. */
+  demo?: boolean;
 }
 
 export type Rating = 'soaking' | 'damp' | 'dry' | 'hot' | 'worked' | 'problem';
@@ -188,6 +194,6 @@ export interface UIState {
   lock: { loadId: string } | null;
   banner: (Notice & { id: number }) | null;
   admin: { page: AdminPage; tab: string; room: string; pageNo: number; reportId?: string; inboxRoom?: string; mfilter?: string; range?: number; insRoom?: string; msel?: string[]; rsel?: string[] };
-  modal: { type: 'edit' | 'add' | 'qr' | 'addRoom' | 'bulk'; id?: string; ids?: string[]; mode?: 'status' | 'cycle' | 'fixed' } | null;
+  modal: { type: 'edit' | 'add' | 'qr' | 'addRoom' | 'bulk' | 'remove'; id?: string; ids?: string[]; mode?: 'status' | 'cycle' | 'fixed' } | null;
   live: { state: 'off' | 'loading' | 'ok' | 'error'; error?: string; machines?: number };
 }
