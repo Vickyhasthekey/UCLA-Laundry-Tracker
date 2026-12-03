@@ -108,6 +108,7 @@ html[data-theme="bruin-night"] .empty.dark{border-color:rgba(234,243,255,.34);ba
 html[data-theme="bruin-night"] .vtog{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 html[data-theme="bruin-night"] .vtog button{color:#fff}
 html[data-theme="bruin-night"] .vtog button.on{background:#fff;color:var(--ub)}
+html[data-theme="bruin-night"] .rbtn{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 
 /* glass cards on the night sky */
 html[data-theme="bruin-night"] .screen.dark .search,

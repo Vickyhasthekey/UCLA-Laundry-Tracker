@@ -40,7 +40,7 @@ for the source commit and regression checks.
   availability, which needs a verified WASH room code and machine mapping.
 - Device UUID and backend rate-limit/error messages.
 - Owner-only undo, including after reload; server enforces ownership.
-- QR/deep links such as /m/rw15 and /m/rd15?r=1. Add ?solo for the frameless view.
+- Addresses: / is the student app full screen; /m/rw15 and /m/rd15?r=1 are QR links (also full screen); /admin is the staff preview; /demo is the demo page with the phone frame, guide and Student app / QR website / Admin tabs.
 
 No free-text report notes are sent. Settings on successful reports use the
 backend's exact choice lists, including washer normal and dryer low_heat, etc.

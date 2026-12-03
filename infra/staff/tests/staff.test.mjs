@@ -1,0 +1,268 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../src/app.mjs';
+import { createStore } from '../src/store.mjs';
+
+const NOW = Date.parse('2026-12-02T12:00:00.000Z');
+const ago = hours => new Date(NOW - hours * 3600000).toISOString();
+const floorPlan = { width: 330, height: 360, labels: [{ text: 'Folding', x: 22, y: 6, w: 80 }], aisles: [], outlines: [], door: { x: 8, y: 314 } };
+
+function fakeStore() {
+  const rooms = new Map([['hedrick-summit', { roomId: 'hedrick-summit', hall: 'Hedrick Summit', floorPlan, layoutVerified: false }],
+    ['sproul-hall', { roomId: 'sproul-hall', hall: 'Sproul Hall' }]]);
+  const machine = (roomId, code, number, type, extra = {}) => ({
+    roomId, machineId: `${roomId}:${code}`, code, number, type, label: `${type === 'washer' ? 'Washer' : 'Dryer'} ${number}`,
+    status: 'unknown', reason: 'No recent reports', reportVersion: 4, ...extra });
+  const machines = [
+    machine('hedrick-summit', 'hs-2', 2, 'washer', { spot: { x: 8, y: 80 }, location: 'Aisle 1 · left wall', staffStatus: 'out_of_order', staffNote: 'Tech Thursday', deviceHash: 'never' }),
+    machine('hedrick-summit', 'hs-1', 1, 'dryer', { spot: { x: 8, y: 58 }, inventoryVerified: true }),
+    machine('sproul-hall', 'sp-1', 1, 'washer'),
+  ];
+  const report = (code, roomId, id, hours, extra = {}) => ({
+    machineId: `${roomId}:${code}`, reportKey: `${ago(hours)}#${id}`, reportId: id, machineCode: code,
+    outcome: 'problem', symptom: 'wont_start', deviceHash: 'secret-' + id, createdAt: ago(hours), ...extra });
+  const reports = [
+    report('hs-2', 'hedrick-summit', 'r1', 1, { symptoms: ['wont_start', 'leaking'] }),
+    report('hs-2', 'hedrick-summit', 'r2', 30, { undoneAt: ago(29) }),
+    report('hs-2', 'hedrick-summit', 'r3', 50, { outcome: 'worked_fine', symptom: undefined, setting: 'warm' }),
+    report('sp-1', 'sproul-hall', 'r4', 5, { adminStatus: 'sent_to_wash' }),
+    report('hs-1', 'hedrick-summit', 'r5', 24 * 20),
+  ];
+  const calls = [];
+  const copy = x => structuredClone(x);
+  return {
+    rooms, machines, reports, calls,
+    async getRoom(id) { return copy(rooms.get(id) ?? null); },
+    async listMachines(roomId) { return copy(machines.filter(m => m.roomId === roomId)); },
+    async findMachine(code) { return copy(machines.find(m => m.code === code) ?? null); },
+    async updateMachine(m, set) { const item = machines.find(x => x.machineId === m.machineId); if (!item) return null; Object.assign(item, set); return copy(item); },
+    async markMachineFixed(m, at) {
+      calls.push('markMachineFixed');
+      const item = machines.find(x => x.machineId === m.machineId);
+      Object.assign(item, { staffStatus: null, staffNote: null, staffUpdatedAt: at, reportVersion: (item.reportVersion ?? 0) + 1 });
+      return copy(item);
+    },
+    async putMachine(item) { if (machines.some(x => x.machineId === item.machineId)) return false; machines.push(copy(item)); return true; },
+    async listReportsSince(since) { return copy(reports.filter(r => r.createdAt >= since)); },
+    async findReport(id) { return copy(reports.find(r => r.reportId === id) ?? null); },
+    async setReportAdminStatus(r, status) { const item = reports.find(x => x.reportKey === r.reportKey); item.adminStatus = status; return copy(item); },
+    async listMachineReports(machineId) { return copy(reports.filter(r => r.machineId === machineId)); },
+    async resolveReport(r, at) {
+      calls.push('resolveReport');
+      const item = reports.find(x => x.reportKey === r.reportKey);
+      if (item.undoneAt) return false;
+      Object.assign(item, { undoneAt: at, resolvedBy: 'staff', adminStatus: 'fixed' });
+      return true;
+    },
+  };
+}
+
+const claims = { email: 'staff@g.ucla.edu' };
+function setup() {
+  const store = fakeStore(), logs = [];
+  const app = createApp({ store, config: { authDomain: 'https://laundry-staff-1.auth.us-east-2.amazoncognito.com', clientId: 'abc', region: 'us-east-2' }, now: () => NOW, log: e => logs.push(e) });
+  const call = async (routeKey, { params = {}, body, query, auth = claims } = {}) => {
+    const result = await app({
+      routeKey, pathParameters: params, queryStringParameters: query,
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+      requestContext: { http: { method: routeKey.split(' ')[0] }, ...(auth ? { authorizer: { jwt: { claims: auth } } } : {}) },
+    });
+    return { status: result.statusCode, body: JSON.parse(result.body), headers: result.headers };
+  };
+  return { store, call, logs };
+}
+const patch = (call, code, body) => call('PATCH /admin/machines/{code}', { params: { code }, body });
+
+test('every admin route rejects requests without JWT claims', async () => {
+  const { call, store } = setup();
+  for (const route of ['GET /admin/me', 'GET /admin/reports', 'PATCH /admin/reports/{id}', 'PATCH /admin/machines/{code}', 'POST /admin/machines/{code}/fixed', 'POST /admin/machines']) {
+    const result = await call(route, { auth: null, params: { id: 'r1', code: 'hs-2' }, body: { adminStatus: 'fixed' } });
+    assert.equal(result.status, 401, route);
+    assert.equal(result.body.error.code, 'UNAUTHORIZED');
+  }
+  assert.equal((await call('GET /admin/me', { auth: { sub: 'x' } })).status, 401);
+  assert.equal(store.reports[0].adminStatus, undefined);
+  assert.deepEqual((await call('GET /admin/me')).body, { email: 'staff@g.ucla.edu' });
+});
+
+test('staff config and unknown routes', async () => {
+  const { call } = setup();
+  const result = await call('GET /staff-config', { auth: null });
+  assert.equal(result.status, 200);
+  assert.equal(result.headers['cache-control'], 'no-store');
+  assert.deepEqual(result.body, { authDomain: 'https://laundry-staff-1.auth.us-east-2.amazoncognito.com', clientId: 'abc', region: 'us-east-2' });
+  assert.equal((await call('GET /nope')).status, 404);
+});
+
+test('layout is sorted by number, public, and never exposes device hashes', async () => {
+  const { call } = setup();
+  const result = await call('GET /rooms/{roomId}/layout', { auth: null, params: { roomId: 'hedrick-summit' } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.roomId, 'hedrick-summit');
+  assert.equal(result.body.verified, false);
+  assert.deepEqual(result.body.floorPlan.door, { x: 8, y: 314 });
+  assert.deepEqual(result.body.machines.map(m => m.code), ['hs-1', 'hs-2']);
+  assert.deepEqual(result.body.machines[1], {
+    code: 'hs-2', number: 2, type: 'washer', label: 'Washer 2', location: 'Aisle 1 · left wall', stack: null,
+    spot: { x: 8, y: 80 }, washId: null, staffStatus: 'out_of_order', staffNote: 'Tech Thursday', verified: false });
+  assert.equal(result.body.machines[0].verified, true);
+  assert.doesNotMatch(JSON.stringify(result.body), /deviceHash|never|reportVersion|status"/);
+  const plain = await call('GET /rooms/{roomId}/layout', { auth: null, params: { roomId: 'sproul-hall' } });
+  assert.equal(plain.body.floorPlan, null);
+  const missing = await call('GET /rooms/{roomId}/layout', { auth: null, params: { roomId: 'nowhere' } });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error.code, 'ROOM_NOT_FOUND');
+});
+
+test('reports inbox is newest first, filtered by days, and derives resolvedBy', async () => {
+  const { call } = setup();
+  const result = await call('GET /admin/reports');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.reports.map(r => r.id), ['r1', 'r4', 'r2', 'r3']);
+  const [r1, r4, r2, r3] = result.body.reports;
+  assert.deepEqual(r1, { id: 'r1', machineCode: 'hs-2', roomId: 'hedrick-summit', outcome: 'problem', symptoms: ['wont_start', 'leaking'],
+    setting: null, createdAt: ago(1), undoneAt: null, resolvedBy: null, adminStatus: 'new' });
+  assert.equal(r2.resolvedBy, 'student');
+  assert.deepEqual(r2.symptoms, ['wont_start']);
+  assert.equal(r3.setting, 'warm');
+  assert.equal(r4.adminStatus, 'sent_to_wash');
+  assert.equal(r4.roomId, 'sproul-hall');
+  assert.doesNotMatch(JSON.stringify(result.body), /secret-|deviceHash/);
+  assert.deepEqual((await call('GET /admin/reports', { query: { days: '1' } })).body.reports.map(r => r.id), ['r1', 'r4']);
+  assert.equal((await call('GET /admin/reports', { query: { days: '30' } })).body.reports.length, 5);
+  for (const bad of ['0', '31', 'abc', '1.5']) assert.equal((await call('GET /admin/reports', { query: { days: bad } })).status, 400, bad);
+});
+
+test('PATCH report sets adminStatus and validates it', async () => {
+  const { call, store } = setup();
+  const result = await call('PATCH /admin/reports/{id}', { params: { id: 'r1' }, body: { adminStatus: 'needs_check' } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.adminStatus, 'needs_check');
+  assert.equal(result.body.id, 'r1');
+  assert.equal(result.body.deviceHash, undefined);
+  assert.equal(store.reports[0].adminStatus, 'needs_check');
+  assert.equal((await call('PATCH /admin/reports/{id}', { params: { id: 'r1' }, body: { adminStatus: 'done' } })).status, 400);
+  assert.equal((await call('PATCH /admin/reports/{id}', { params: { id: 'r1' }, body: '{' })).status, 400);
+  assert.equal((await call('PATCH /admin/reports/{id}', { params: { id: 'zzz' }, body: { adminStatus: 'fixed' } })).body.error.code, 'REPORT_NOT_FOUND');
+});
+
+test('PATCH machine edits fields and returns the layout shape', async () => {
+  const { call, store, logs } = setup();
+  const result = await patch(call, 'hs-2', { type: 'dryer', number: 13, label: '  Dryer 13 ', spot: { x: 120, y: 58 }, washId: 'IKW644',
+    staffStatus: 'under_review', staffNote: 'Checking', verified: true, location: '', stack: 'Stack 13/14 · top' });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { code: 'hs-2', number: 13, type: 'dryer', label: 'Dryer 13', location: null, stack: 'Stack 13/14 · top',
+    spot: { x: 120, y: 58 }, washId: 'IKW644', staffStatus: 'under_review', staffNote: 'Checking', verified: true });
+  const saved = store.machines.find(m => m.code === 'hs-2');
+  assert.equal(saved.inventoryVerified, true);
+  assert.equal(saved.staffUpdatedAt, new Date(NOW).toISOString());
+  assert.equal(saved.reportVersion, 4, 'edits do not touch report-derived state');
+  assert.equal((await patch(call, 'hs-2', { spot: null, staffStatus: null })).body.spot, null);
+  assert.equal(store.machines.find(m => m.code === 'hs-2').spot, null, 'null is stored, not removed');
+  assert.deepEqual(logs.at(-1), { event: 'staff_change', route: 'PATCH /admin/machines/{code}', target: { code: 'hs-2' }, status: 200, staff: 'staff@g.ucla.edu' });
+});
+
+test('PATCH machine validation', async () => {
+  const { call, store } = setup();
+  const before = structuredClone(store.machines);
+  const bad = [
+    { type: 'combo' }, { number: 0 }, { number: 1000 }, { number: 2.5 }, { number: '3' },
+    { label: '' }, { label: 'x'.repeat(81) }, { location: 'x'.repeat(81) }, { stack: 7 },
+    { staffNote: 'x'.repeat(141) }, { washId: 'IKW-644' }, { washId: 'A'.repeat(13) },
+    { staffStatus: 'broken' }, { verified: 'yes' }, { spot: { x: -1, y: 10 } }, { spot: { x: 299, y: 10 } },
+    { spot: { x: 10, y: 341 } }, { spot: { x: '1', y: 2 } }, { spot: [1, 2] }, { status: 'works' }, { reportVersion: 0 }, {},
+  ];
+  for (const body of bad) {
+    const result = await patch(call, 'hs-2', body);
+    assert.equal(result.status, 400, JSON.stringify(body));
+    assert.equal(result.body.error.code, 'VALIDATION_ERROR');
+  }
+  assert.equal((await patch(call, 'hs-2', { spot: { x: 298, y: 340 } })).status, 200, 'tile exactly at the edge fits');
+  store.machines.find(m => m.code === 'hs-2').spot = before[0].spot;
+  const duplicate = await patch(call, 'hs-2', { number: 1 });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.body.error.code, 'NUMBER_TAKEN');
+  assert.equal((await patch(call, 'hs-2', { number: 2 })).status, 200, 'keeping its own number is fine');
+  assert.equal((await patch(call, 'sp-1', { spot: { x: 1, y: 1 } })).status, 400, 'no floor plan means no spot');
+  assert.equal((await patch(call, 'nope-1', { number: 5 })).status, 404);
+  assert.equal((await call('PATCH /admin/machines/{code}', { params: { code: 'hs-2' }, body: JSON.stringify({ label: 'x', staffNote: 'y'.repeat(5000) }) })).status, 413);
+});
+
+test('Mark fixed clears only active reports, the staff override, and bumps reportVersion', async () => {
+  const { call, store } = setup();
+  const result = await call('POST /admin/machines/{code}/fixed', { params: { code: 'hs-2' } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.cleared, 2);
+  assert.equal(result.body.machine.staffStatus, null);
+  assert.equal(result.body.machine.staffNote, null);
+  const at = new Date(NOW).toISOString();
+  const [r1, r2, r3, r4] = store.reports;
+  for (const r of [r1, r3]) assert.deepEqual([r.undoneAt, r.resolvedBy, r.adminStatus], [at, 'staff', 'fixed']);
+  assert.deepEqual([r2.undoneAt, r2.resolvedBy, r2.adminStatus], [ago(29), undefined, undefined], 'student undo is kept');
+  assert.equal(r4.undoneAt, undefined, 'other machines untouched');
+  assert.equal(store.machines.find(m => m.code === 'hs-2').reportVersion, 5);
+  assert.equal(store.calls.at(-1), 'markMachineFixed', 'version bump happens after the reports change');
+  const inbox = (await call('GET /admin/reports')).body.reports;
+  assert.equal(inbox.find(r => r.id === 'r1').resolvedBy, 'staff');
+  assert.equal(inbox.find(r => r.id === 'r2').resolvedBy, 'student');
+  const again = await call('POST /admin/machines/{code}/fixed', { params: { code: 'hs-2' } });
+  assert.equal(again.body.cleared, 0);
+  assert.equal(store.machines.find(m => m.code === 'hs-2').reportVersion, 6);
+  assert.equal((await call('POST /admin/machines/{code}/fixed', { params: { code: 'missing' } })).status, 404);
+});
+
+test('POST machine creates an unknown machine and rejects taken codes and numbers', async () => {
+  const { call, store } = setup();
+  const created = await call('POST /admin/machines', { body: { roomId: 'hedrick-summit', code: 'hs-45', type: 'washer', number: 45, spot: { x: 200, y: 300 } } });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body, { code: 'hs-45', number: 45, type: 'washer', label: 'Washer 45', location: null, stack: null,
+    spot: { x: 200, y: 300 }, washId: null, staffStatus: null, staffNote: null, verified: false });
+  const saved = store.machines.find(m => m.code === 'hs-45');
+  assert.equal(saved.machineId, 'hedrick-summit:hs-45');
+  assert.deepEqual([saved.status, saved.reason, saved.lastReportAt, saved.reportVersion], ['unknown', 'No recent reports', null, 0]);
+  const taken = await call('POST /admin/machines', { body: { roomId: 'hedrick-summit', code: 'sp-1', type: 'washer', number: 46 } });
+  assert.equal(taken.status, 409);
+  assert.equal(taken.body.error.code, 'CODE_TAKEN');
+  assert.equal((await call('POST /admin/machines', { body: { roomId: 'hedrick-summit', code: 'hs-46', type: 'washer', number: 45 } })).body.error.code, 'NUMBER_TAKEN');
+  for (const body of [{ roomId: 'hedrick-summit', code: 'HS-47', type: 'washer', number: 47 }, { roomId: 'hedrick-summit', code: 'hs-47', type: 'combo', number: 47 },
+    { roomId: 'hedrick-summit', code: 'hs-47', type: 'dryer', number: 47, extra: 1 }, { roomId: 'hedrick-summit', code: 'hs-47', type: 'dryer' }]) {
+    assert.equal((await call('POST /admin/machines', { body })).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await call('POST /admin/machines', { body: { roomId: 'nowhere', code: 'x-1', type: 'dryer', number: 1 } })).body.error.code, 'ROOM_NOT_FOUND');
+});
+
+test('unexpected storage errors are hidden', async () => {
+  const { store } = setup();
+  const logs = [];
+  const app = createApp({ store: { ...store, findMachine: async () => { throw new Error('boom secret'); } }, config: {}, log: e => logs.push(e) });
+  const result = await app({ routeKey: 'POST /admin/machines/{code}/fixed', pathParameters: { code: 'hs-2' }, requestContext: { authorizer: { jwt: { claims } } } });
+  assert.equal(result.statusCode, 500);
+  assert.doesNotMatch(result.body + JSON.stringify(logs), /boom secret/);
+});
+
+test('DynamoDB store writes the expressions the reporting backend relies on', async () => {
+  const sent = [];
+  const db = { send: async command => {
+    sent.push({ name: command.constructor.name, input: command.input });
+    if (command.input.ConditionExpression?.includes('attribute_not_exists(undoneAt)') && command.input.Key.reportKey === 'gone') {
+      throw Object.assign(new Error('x'), { name: 'ConditionalCheckFailedException' });
+    }
+    return { Attributes: { ok: true }, Items: [] };
+  } };
+  const store = createStore({ db, tables: { rooms: 'R', machines: 'M', reports: 'P' } });
+  const machine = { roomId: 'hedrick-summit', machineId: 'hedrick-summit:hs-2', code: 'hs-2' };
+  assert.equal(await store.resolveReport({ machineId: machine.machineId, reportKey: 'k' }, 'T'), true);
+  assert.equal(await store.resolveReport({ machineId: machine.machineId, reportKey: 'gone' }, 'T'), false);
+  await store.markMachineFixed(machine, 'T');
+  await store.updateMachine(machine, { spot: null, number: 3 });
+  const [resolve, , fixed, edit] = sent;
+  assert.equal(resolve.name, 'UpdateCommand');
+  assert.equal(resolve.input.TableName, 'P');
+  assert.match(resolve.input.UpdateExpression, /SET undoneAt = :at, resolvedBy = :staff, adminStatus = :fixed/);
+  assert.match(resolve.input.ConditionExpression, /attribute_not_exists\(undoneAt\)/);
+  assert.match(fixed.input.UpdateExpression, /ADD reportVersion :one/);
+  assert.match(fixed.input.UpdateExpression, /staffStatus = :null, staffNote = :null/);
+  assert.deepEqual(fixed.input.Key, { roomId: 'hedrick-summit', machineId: 'hedrick-summit:hs-2' });
+  assert.doesNotMatch(edit.input.UpdateExpression, /REMOVE/);
+  assert.equal(edit.input.ExpressionAttributeValues[':v0'], null);
+});

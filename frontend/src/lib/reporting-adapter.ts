@@ -1,7 +1,7 @@
 // Translate Grace's reporting MVP into A's existing view models, preserving her UI.
 import { API_BASE, ApiError, call } from './transport';
 import type { ApiLoad, ClothesTips, DeviceSettings, LoadProfile, LoadsResponse, MachineDetail, MachineStatus, MachineSummary, Recommendations, ReportReason, RoomDetail, RoomSummary, Setting } from './api';
-import { HEDRICK_ROOM, hedrickLayout } from './hedrick-layout';
+import { HEDRICK_ROOM } from './hedrick-layout';
 import { reporting, submission, describeReport, type Machine, type Report, type Submission } from './reporting-api';
 
 const status: Record<Machine['status'], MachineStatus> = { works: 'working', caution: 'caution', broken: 'out_of_order', unknown: 'unknown' };
@@ -29,7 +29,7 @@ const kinds = new Map<string, Machine['type']>();
 async function detail(code: string): Promise<MachineDetail> {
   const result = await reporting.machine(code), machine = result.machine;
   kinds.set(code, machine.type);
-  return { ...summary(machine), roomId: machine.roomId, roomName: '', location: hedrickLayout(machine.code, machine.roomId)?.location || machine.label, stackLabel: hedrickLayout(machine.code, machine.roomId)?.stack || '', washId: '',
+  return { ...summary(machine), roomId: machine.roomId, roomName: '', location: '', stackLabel: '', washId: '',
     statusUpdatedAt: machine.lastReportAt || '', lastReportAt: machine.lastReportAt, confidence: 1, staffNote: null,
     openReportId: null, cycleMinutes: 0, best: null, samples: 0, settings: [], history: [],
     recentReports: result.recentReports.map(reportView), backendReason: machine.reason };
@@ -46,7 +46,7 @@ export const reportingAdapter = {
     for (const machine of result.machines) kinds.set(machine.code, machine.type);
     const room = rooms.rooms.find(room => room.roomId === id);
     const counts = (type: Machine['type']) => ({ total: result.machines.filter(machine => machine.type === type).length, working: result.machines.filter(machine => machine.type === type && machine.status === 'works').length, free: 0 });
-    return { id, name: room ? (room.roomId === HEDRICK_ROOM ? room.hall : `${room.hall} · ${room.name}`) : id, hasMap: id === HEDRICK_ROOM, washers: counts('washer'), dryers: counts('dryer'), machines: result.machines.map(summary) };
+    return { id, name: room ? (room.roomId === HEDRICK_ROOM ? room.hall : `${room.hall} · ${room.name}`) : id, hasMap: false, washers: counts('washer'), dryers: counts('dryer'), machines: result.machines.map(summary) };
   },
   machine: detail,
   async submit(code: string, kind: Machine['type'], outcome: Submission['outcome'], value: string | string[]) {

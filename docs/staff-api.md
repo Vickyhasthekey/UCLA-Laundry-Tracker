@@ -1,0 +1,115 @@
+# Staff and inventory API
+
+Served by the `Staff` Lambda (`infra/staff/`), next to Grace's reporting backend and the
+`Features` Lambda on the same HTTP API. It reads and writes the same DynamoDB tables. Grace's
+code is not changed: her API still computes machine status from reports and returns `label`
+and `type` from the Machines table, so edits to those two fields show up in her responses too.
+
+All responses are JSON with `cache-control: no-store`. Errors are `{ "error": { "code", "message" } }`.
+
+## Public
+
+### `GET /staff-config`
+What the admin page needs to start a staff sign-in.
+
+```json
+{ "authDomain": "https://laundry-staff-123456789012.auth.us-east-2.amazoncognito.com", "clientId": "abc123", "region": "us-east-2" }
+```
+
+### `GET /rooms/{roomId}/layout`
+Inventory and floor plan for one room. 404 `ROOM_NOT_FOUND` if the room doesn't exist.
+
+```json
+{
+  "roomId": "hedrick-summit",
+  "verified": false,
+  "floorPlan": {
+    "width": 330, "height": 360,
+    "labels": [ { "text": "Folding", "x": 22, "y": 6, "w": 80 } ],
+    "aisles": [ { "text": "Aisle 1", "x": 61, "y": 46 } ],
+    "outlines": [ { "x": 238, "y": 300, "w": 84, "h": 52 } ],
+    "door": { "x": 8, "y": 314 }
+  },
+  "machines": [
+    {
+      "code": "hs-13", "number": 13, "type": "dryer", "label": "Dryer 13",
+      "location": "Aisle 2 · left side", "stack": "Stack 13/14 · top",
+      "spot": { "x": 120, "y": 58 },
+      "washId": null,
+      "staffStatus": null, "staffNote": null,
+      "verified": false
+    }
+  ]
+}
+```
+
+- `floorPlan` is null for rooms without a map. The app shows the map toggle only when it's set.
+- `spot` is the top-left corner of the machine's 32×20 tile in floor-plan units (null = not on the map).
+- `staffStatus`: null (reports decide), `working`, `under_review` or `out_of_order`. When set, the app
+  shows it instead of the report-based status, with `staffNote` under it.
+- `verified`: false until staff confirm the machine's number, type and position in the real room.
+- Machines are sorted by `number`. Device hashes are never returned.
+
+## Staff only
+
+Every `/admin/*` route needs `Authorization: Bearer <Cognito ID token>`. API Gateway checks the
+token (JWT authorizer: the staff user pool, audience = the app client) before the Lambda runs.
+Staff accounts are created by an admin (no self sign-up).
+
+### `GET /admin/me`
+`{ "email": "staff@g.ucla.edu" }`. Used to check a saved sign-in.
+
+### `GET /admin/reports?days=14`
+Reports from every room, newest first, for the inbox. `days` 1–30, default 14.
+
+```json
+{ "reports": [ {
+  "id": "96b6…", "machineCode": "hs-29", "roomId": "hedrick-summit",
+  "outcome": "problem", "symptoms": ["wont_start", "no_heat"], "setting": null,
+  "createdAt": "2026-12-02T23:19:21.044Z",
+  "undoneAt": null, "resolvedBy": null,
+  "adminStatus": "new"
+} ] }
+```
+
+- `adminStatus`: `new` (default when missing), `needs_check`, `sent_to_wash`, `fixed`.
+- `resolvedBy`: `student` (the reporter undid it), `staff` (cleared by Mark fixed) or null.
+
+### `PATCH /admin/reports/{id}`
+Body `{ "adminStatus": "needs_check" | "sent_to_wash" | "fixed" | "new" }` → the updated report.
+
+### `PATCH /admin/machines/{code}`
+Any subset of:
+
+```json
+{ "type": "washer", "number": 13, "label": "Washer 13", "location": "Aisle 2 · left side",
+  "stack": "Stack 13/14 · top", "spot": { "x": 120, "y": 58 }, "washId": "IKW644",
+  "staffStatus": "out_of_order", "staffNote": "Technician coming Thursday", "verified": true }
+```
+
+Returns the machine as in the layout response. Validation: `type` washer/dryer; `number` 1–999 and
+unique in the room; text fields ≤ 80 characters (`staffNote` ≤ 140); `washId` ≤ 12 letters/digits;
+`spot` numbers inside the floor plan or null; `staffStatus` as above or null.
+
+### `POST /admin/machines/{code}/fixed`
+Mark fixed: clears `staffStatus` and `staffNote`, marks every active report on the machine as undone
+by staff (`undoneAt` now, `resolvedBy: "staff"`, `adminStatus: "fixed"`), and bumps the machine's
+`reportVersion` so the reporting API recomputes its status (→ unknown until new reports arrive).
+Returns `{ "machine": …, "cleared": 3 }`.
+
+### `POST /admin/machines`
+Add a machine: `{ "roomId", "code", "type", "number", "label"?, "location"?, "stack"?, "spot"? }`.
+`code` is lowercase letters, digits and `-`, unique across rooms (409 `CODE_TAKEN`). Starts with status
+unknown and no reports. Returns the machine (201).
+
+## Where the data lives
+
+No new tables. Extra attributes on existing items:
+
+- Rooms: `floorPlan`, `layoutVerified`.
+- Machines: `number`, `location`, `stack`, `spot`, `washId`, `staffStatus`, `staffNote`, `staffUpdatedAt`,
+  `inventoryVerified`.
+- Reports: `adminStatus`, `resolvedBy`.
+
+`infra/seed_hedrick.py` fills the layout attributes for Hedrick Summit only where they're missing
+(`if_not_exists`), so a redeploy never overwrites what staff edited.

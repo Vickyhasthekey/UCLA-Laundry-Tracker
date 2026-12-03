@@ -93,6 +93,7 @@ html[data-theme="westwood-sky"] .empty.dark{border-color:rgba(22,50,79,.38);back
 html[data-theme="westwood-sky"] .vtog{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 html[data-theme="westwood-sky"] .vtog button{color:#fff}
 html[data-theme="westwood-sky"] .vtog button.on{background:#fff;color:var(--ub)}
+html[data-theme="westwood-sky"] .rbtn{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 
 /* glass cards on the sky */
 html[data-theme="westwood-sky"] .screen.dark .search,

@@ -15,7 +15,7 @@ const GROUPS: [string, keyof Omit<LoadPrefs, 'avoid'>, string[]][] = [
 ];
 function LoadSheet() {
   const [L, setL] = useState<LoadPrefs>(() => S.load ? { ...S.load } : { need: 'Wash + dry', thick: 'Mixed', fabric: 'Cotton', full: 'Half', colors: 'Mixed', avoid: false });
-  const show = () => { S.load = L; S.lastLoad = { ...L }; UI.sheet = null; if (UI.surface === 'app') { UI.app.tab = 'room'; UI.app.stack = []; } else UI.web.stack = []; emit(); };
+  const show = () => { S.load = L; S.lastLoad = { ...L }; S.view = 'grid'; UI.sheet = null; if (UI.surface === 'app') { UI.app.tab = 'room'; UI.app.stack = []; } else UI.web.stack = []; emit(); };
   return (
     <Sheet label="What’s in your load" onClose={closeSheet}>
       <h2 className="sh-title">What’s in your load?</h2>
@@ -35,12 +35,12 @@ const INFO: Record<InfoTopic, [string, string]> = {
 };
 
 function WashSheet({ m }: { m?: Machine }) {
-  const demo = !!m && (!m.live || ['r-demo','hedrick-summit'].includes(m.room));
+  const demo = !!m && (!m.live || !m.verified);
   const text = m && !demo ? washText(m) : null;
   const open = async () => { const result = await openWash(text); if (result.opened && (!text || result.copied)) closeSheet(); toast(washToast(result, !!text)); };
   return <Sheet label="Report to WASH" onClose={closeSheet}>
     <h2 className="sh-title">Report to WASH</h2>
-    {demo ? <p className="body">This is a sample machine in demo inventory. Choose a verified real machine before requesting a repair.</p> : <>
+    {demo ? <p className="body">{m?.live ? 'This machine hasn’t been checked in the room yet, so its WASH details may be wrong. Staff can verify it on the admin page.' : 'This is a sample machine. Choose a real machine before requesting a repair.'}</p> : <>
       <p className="body">WASH’s form asks for the 6-digit ID on the real machine’s sticker and your contact details. We open the form and copy the details below for you to review and paste. Nothing is submitted automatically.</p>
       {text ? <pre className="washbox">{text}</pre> : <p className="body">Open a machine’s page first to include its details.</p>}
       <Btn full icon="arrow-up-right" onClick={open}>{text ? 'Copy and open WASH’s form' : 'Open WASH’s form'}</Btn>
@@ -131,7 +131,7 @@ export function Dock() {
     : <button type="button" key={k} className="dk" aria-label={label} onClick={() => setTab(k)}>{I(ic, 20)}{k === 'loads' && run ? <b className="badge-n">{run}</b> : null}</button>;
   return (
     <nav className="dock" aria-label="Tabs">
-      <button type="button" className="dk-plus" aria-label="Start a load" onClick={() => S.source === 'live' ? toast('Choose a machine, enter its cycle time, then tap Start timer.') : sheet('load')}>{I('plus', 24)}</button>
+      <button type="button" className="dk-plus" aria-label="Start a load" onClick={() => sheet('load')}>{I('plus', 24)}</button>
       {item('room', 'washer', 'Room')}{item('loads', 'timer', 'My loads')}{item('account', 'user', 'Account')}
     </nav>
   );
