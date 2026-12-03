@@ -15,14 +15,15 @@ export interface FloorPlan {
 }
 export interface LayoutMachine {
   code: string; number: number | null; type: Kind; label: string; location: string | null; stack: string | null;
-  spot: Spot | null; washId: string | null; staffStatus: StaffStatus | null; staffNote: string | null; verified: boolean;
+  spot: Spot | null; washId: string | null; cycleMinutes?: number | null; staffStatus: StaffStatus | null; staffNote: string | null; verified: boolean;
 }
 export interface RoomLayout { roomId: string; verified: boolean; floorPlan: FloorPlan | null; machines: LayoutMachine[] }
 export interface StaffReport {
   id: string; machineCode: string; roomId: string; outcome: 'problem' | 'worked_fine'; symptoms: string[]; setting: string | null;
   createdAt: string; undoneAt: string | null; resolvedBy: 'student' | 'staff' | null; adminStatus: ReportAdminStatus;
+  fixedAt?: string | null;
 }
-export type MachineEdit = Partial<Pick<LayoutMachine, 'type' | 'number' | 'label' | 'location' | 'stack' | 'spot' | 'washId' | 'staffStatus' | 'staffNote' | 'verified'>>;
+export type MachineEdit = Partial<Pick<LayoutMachine, 'type' | 'number' | 'label' | 'location' | 'stack' | 'spot' | 'washId' | 'cycleMinutes' | 'staffStatus' | 'staffNote' | 'verified'>>;
 
 /** Public: a room's inventory and floor plan. */
 export const roomLayout = (roomId: string) => call<RoomLayout>('GET', `/rooms/${encodeURIComponent(roomId)}/layout`);

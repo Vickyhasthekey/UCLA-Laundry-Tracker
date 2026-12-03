@@ -2,7 +2,7 @@
 export const TILE = { w: 32, h: 20 };
 export const STAFF_STATUSES = ['working', 'under_review', 'out_of_order'];
 export const ADMIN_STATUSES = ['new', 'needs_check', 'sent_to_wash', 'fixed'];
-const MACHINE_FIELDS = ['type', 'number', 'label', 'location', 'stack', 'spot', 'washId', 'staffStatus', 'staffNote', 'verified'];
+const MACHINE_FIELDS = ['type', 'number', 'label', 'location', 'stack', 'spot', 'washId', 'cycleMinutes', 'staffStatus', 'staffNote', 'verified'];
 const CREATE_FIELDS = ['roomId', 'code', 'type', 'number', 'label', 'location', 'stack', 'spot'];
 
 export class ApiError extends Error {
@@ -77,6 +77,10 @@ export function machinePatch(body, floorPlan) {
     if (body.washId !== null && (typeof body.washId !== 'string' || !/^[A-Za-z0-9]{1,12}$/.test(body.washId))) invalid('washId must be up to 12 letters or digits');
     set.washId = body.washId;
   }
+  if ('cycleMinutes' in body) {
+    if (body.cycleMinutes !== null && (!Number.isInteger(body.cycleMinutes) || body.cycleMinutes < 1 || body.cycleMinutes > 180)) invalid('cycleMinutes must be a whole number from 1 to 180, or null');
+    set.cycleMinutes = body.cycleMinutes;
+  }
   if ('staffStatus' in body) {
     if (body.staffStatus !== null && !STAFF_STATUSES.includes(body.staffStatus)) invalid('staffStatus must be working, under_review, out_of_order or null');
     set.staffStatus = body.staffStatus;
@@ -130,6 +134,7 @@ export function toLayoutMachine(item) {
     location: item.location ?? null, stack: item.stack ?? null,
     spot: spotValue,
     washId: item.washId ?? null,
+    cycleMinutes: Number.isInteger(Number(item.cycleMinutes)) && Number(item.cycleMinutes) > 0 ? Number(item.cycleMinutes) : null,
     staffStatus: item.staffStatus ?? null, staffNote: item.staffNote ?? null,
     verified: item.inventoryVerified === true,
   };
@@ -155,6 +160,8 @@ export function toAdminReport(item) {
     undoneAt: item.undoneAt ?? null,
     resolvedBy: item.resolvedBy ?? (item.undoneAt ? 'student' : null),
     adminStatus: ADMIN_STATUSES.includes(item.adminStatus) ? item.adminStatus : 'new',
+    // When staff fixed it: set by Mark fixed or by moving the report to Fixed. Older fixes only have undoneAt.
+    fixedAt: item.fixedAt ?? (item.resolvedBy === 'staff' ? item.undoneAt ?? null : null),
   };
 }
 

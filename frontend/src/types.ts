@@ -40,6 +40,8 @@ export interface Machine {
   code: string;
   label?: string;
   washId?: string | null;
+  /** Cycle time staff set for this machine (minutes), used to pre-fill timers. */
+  cycleMin?: number | null;
   /** Where the machine sits on its room's floor plan (from the staff layout API). */
   spot?: import('./lib/staff').Spot | null;
   /** Set by staff; wins over the report-based status. */
@@ -96,6 +98,8 @@ export interface Load {
   /** API scope for a personal timer; never a physical-machine command. */
   scope?: string;
   previousStatus?: Status;
+  /** A push alert is scheduled on the server for this timer's end. */
+  push?: boolean;
 }
 
 export type AdminStatus = 'New' | 'Needs a check' | 'Sent to WASH' | 'Fixed';
@@ -133,6 +137,8 @@ export interface State {
   lastLoad: LoadPrefs | null;
   watch: Record<string, boolean>;
   prefs: { cycleDone: boolean; fixed: boolean };
+  /** Alert timers even when the page is closed (Web Push), remembered after the first yes. */
+  pushTimers?: boolean;
   clock: number;
   admin: { signedIn: boolean };
   notices: Notice[];
@@ -142,6 +148,8 @@ export interface State {
   preset?: Record<string, Setting>;
   /** Last timer duration (base minutes) used on each machine, to pre-fill the next timer. */
   durations?: Record<string, number>;
+  /** AI tips left today on this phone, as the server last said. */
+  aiLeft?: { n: number; day: string };
   myReports?: string[];
   lastClothes?: string[];
   /** The last answers on the clothes-tips form, for "Same as last time". */

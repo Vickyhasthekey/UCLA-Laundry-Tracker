@@ -102,11 +102,13 @@ export function createStore({ db, tables }) {
       return result.Items?.[0] ?? null;
     },
 
-    setReportAdminStatus(report, status) {
+    /** Fixed keeps the first time it was marked fixed; any other status clears it. */
+    setReportAdminStatus(report, status, at) {
       return update({
         TableName: tables.reports, Key: reportKey(report),
-        UpdateExpression: 'SET adminStatus = :status', ConditionExpression: 'attribute_exists(reportKey)',
-        ExpressionAttributeValues: { ':status': status },
+        UpdateExpression: status === 'fixed' ? 'SET adminStatus = :status, fixedAt = if_not_exists(fixedAt, :at)' : 'SET adminStatus = :status REMOVE fixedAt',
+        ConditionExpression: 'attribute_exists(reportKey)',
+        ExpressionAttributeValues: status === 'fixed' ? { ':status': status, ':at': at } : { ':status': status },
       });
     },
 
@@ -121,7 +123,7 @@ export function createStore({ db, tables }) {
     async resolveReport(report, at) {
       return Boolean(await update({
         TableName: tables.reports, Key: reportKey(report),
-        UpdateExpression: 'SET undoneAt = :at, resolvedBy = :staff, adminStatus = :fixed',
+        UpdateExpression: 'SET undoneAt = :at, resolvedBy = :staff, adminStatus = :fixed, fixedAt = if_not_exists(fixedAt, :at)',
         ConditionExpression: 'attribute_exists(reportKey) AND attribute_not_exists(undoneAt)',
         ExpressionAttributeValues: { ':at': at, ':staff': 'staff', ':fixed': 'fixed' },
       }));

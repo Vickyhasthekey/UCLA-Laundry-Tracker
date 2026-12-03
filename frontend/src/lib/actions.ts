@@ -6,6 +6,7 @@ import { byId, lower, mName, room, shortSetting } from './machines';
 import { submission, describeReport } from './reporting-api';
 import { API_BASE } from './transport';
 import { live } from './live';
+import * as P from './push';
 import type { AdminReport, Kind, Load, Machine, MachineReport, Rating, Setting, Status } from '../types';
 
 const M = 60e3;
@@ -40,16 +41,20 @@ export async function startLoad(m: Machine, setting: Setting, durationMinutes?: 
   else { UI.app.tab = 'loads'; UI.app.stack = [timer]; }
   UI.sheet = null; UI.pop = null;
   toast(`Timer started on ${mName(m)}`); persistState();
+  // Once a student has said yes to alerts, every new timer gets one.
+  if (m.live && S.pushTimers && P.pushState() === 'ready' && typeof Notification !== 'undefined' && Notification.permission === 'granted') void armPush(load, true);
 }
 export function addTime(load: Load, min = 9) {
   if (!Number.isInteger(min) || min < 1 || min > 30 || load.endsAt + min * M - load.startedAt > 240 * M) { toast('Timer limit is 240 minutes.'); return; }
   load.endsAt += min * M; load.setting.extra = (load.setting.extra || 0) + min;
   const m = byId(load.machineId); if (m && m.mine === load.id) m.endsAt = load.endsAt;
+  if (load.push) void armPush(load, true); // move the alert to the new end time
 
   toast(`Added ${min} min · done at ${new Date(load.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`); persistState();
 }
 export function togglePing(load: Load) { load.ping = !load.ping; emit(); }
 export function cancelLoad(load: Load) {
+  if (load.push) void P.unschedule(load.id).catch(() => {});
   S.loads = S.loads.filter(l => l !== load);
   const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: m.status === 'inuse' ? load.previousStatus || 'free' : m.status }), mine: null, endsAt: null, updatedAt: now() });
 
@@ -59,6 +64,8 @@ export function cancelLoad(load: Load) {
   toast('Timer cancelled'); persistState();
 }
 export function finishLoad(load: Load) {
+  // Finished early (e.g. "Finish my loads"): the alert would come late, so cancel it.
+  if (load.push && load.endsAt > now() + 30e3) { load.push = false; void P.unschedule(load.id).catch(() => {}); }
   load.done = true; load.doneAt = now(); load.endsAt = Math.min(load.endsAt, now());
   const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: m.status === 'inuse' ? load.previousStatus || 'free' : m.status }), mine: null, endsAt: null, updatedAt: now() });
   // The QR website has no lock screen: say it on the page instead.
@@ -222,3 +229,35 @@ export function addMachine(roomId: string, kind: Kind, num: number, loc: string)
 
 /** Saves the clothes-tips answers for "Same as last time". */
 export function rememberLoadForm(f: import('./loadform').LoadForm) { S.lastLoadForm = { ...f, clothes: [...f.clothes], care: [...f.care] }; emit(); }
+
+/** Remembers how many AI tips are left today, to show on the clothes form. */
+export function rememberAiLeft(n: number | null | undefined) { if (typeof n !== 'number') return; S.aiLeft = { n, day: new Date(now()).toDateString() }; emit(); }
+export const aiLeftToday = () => S.aiLeft && S.aiLeft.day === new Date(now()).toDateString() ? S.aiLeft.n : null;
+
+// ---------- timer alerts when the page is closed (lib/push.ts) ----------
+const pushLabel = (load: Load) => { const m = byId(load.machineId); return m ? `${mName(m)} · ${room(m.room).name}` : 'Your machine'; };
+async function armPush(load: Load, quiet = false) {
+  try {
+    await P.schedule(load.id, load.endsAt, pushLabel(load));
+    load.push = true; S.pushTimers = true;
+    if (!quiet) toast(`We’ll alert you at ${new Date(load.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, even if you close this page.`);
+  } catch (e) {
+    load.push = false;
+    const why = e instanceof Error ? e.message : '';
+    if (!quiet) toast(why === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings to get alerts.' : why === 'default' ? 'Tap Allow when your browser asks, to get alerts.' : 'Couldn’t set up the alert. Keep this page open for the reminder.');
+  }
+  persistState(); emit();
+}
+export function togglePush(load: Load) {
+  if (load.push) {
+    load.push = false; S.pushTimers = false; persistState(); emit();
+    void P.unschedule(load.id).catch(() => {});
+    toast('Alert turned off. Keep this page open for the reminder.');
+    return;
+  }
+  const state = P.pushState();
+  if (state === 'install') { toast('On iPhone, tap Share → Add to Home Screen, then open Laundry from your Home Screen to get alerts.'); return; }
+  if (state === 'unsupported') { toast('This browser can’t send alerts when the page is closed. Keep this page open for the reminder.'); return; }
+  if (state === 'denied') { toast('Notifications are blocked for this site. Allow them in your browser settings to get alerts.'); return; }
+  void armPush(load);
+}

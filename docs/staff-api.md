@@ -35,7 +35,7 @@ Inventory and floor plan for one room. 404 `ROOM_NOT_FOUND` if the room doesn't 
       "code": "hs-13", "number": 13, "type": "dryer", "label": "Dryer 13",
       "location": "Aisle 2 · left side", "stack": "Stack 13/14 · top",
       "spot": { "x": 120, "y": 58 },
-      "washId": null,
+      "washId": null, "cycleMinutes": 45,
       "staffStatus": null, "staffNote": null,
       "verified": false
     }
@@ -47,6 +47,8 @@ Inventory and floor plan for one room. 404 `ROOM_NOT_FOUND` if the room doesn't 
 - `spot` is the top-left corner of the machine's 32×20 tile in floor-plan units (null = not on the map).
 - `staffStatus`: null (reports decide), `working`, `under_review` or `out_of_order`. When set, the app
   shows it instead of the report-based status, with `staffNote` under it.
+- `cycleMinutes`: the machine's normal cycle time set by staff (null = not set). Students' timers start at
+  this time unless they used a different one on this machine before.
 - `verified`: false until staff confirm the machine's number, type and position in the real room.
 - Machines are sorted by `number`. Device hashes are never returned.
 
@@ -68,12 +70,14 @@ Reports from every room, newest first, for the inbox. `days` 1–30, default 14.
   "outcome": "problem", "symptoms": ["wont_start", "no_heat"], "setting": null,
   "createdAt": "2026-12-02T23:19:21.044Z",
   "undoneAt": null, "resolvedBy": null,
-  "adminStatus": "new"
+  "adminStatus": "new", "fixedAt": null
 } ] }
 ```
 
 - `adminStatus`: `new` (default when missing), `needs_check`, `sent_to_wash`, `fixed`.
 - `resolvedBy`: `student` (the reporter undid it), `staff` (cleared by Mark fixed) or null.
+- `fixedAt`: when staff fixed it, by Mark fixed or by moving it to Fixed (the first time; moving it out
+  of Fixed clears it). Older fixes fall back to `undoneAt`. Insights uses it for the median time to fix.
 
 ### `PATCH /admin/reports/{id}`
 Body `{ "adminStatus": "needs_check" | "sent_to_wash" | "fixed" | "new" }` → the updated report.
@@ -83,17 +87,17 @@ Any subset of:
 
 ```json
 { "type": "washer", "number": 13, "label": "Washer 13", "location": "Aisle 2 · left side",
-  "stack": "Stack 13/14 · top", "spot": { "x": 120, "y": 58 }, "washId": "IKW644",
+  "stack": "Stack 13/14 · top", "spot": { "x": 120, "y": 58 }, "washId": "IKW644", "cycleMinutes": 31,
   "staffStatus": "out_of_order", "staffNote": "Technician coming Thursday", "verified": true }
 ```
 
 Returns the machine as in the layout response. Validation: `type` washer/dryer; `number` 1–999 and
 unique in the room; text fields ≤ 80 characters (`staffNote` ≤ 140); `washId` ≤ 12 letters/digits;
-`spot` numbers inside the floor plan or null; `staffStatus` as above or null.
+`spot` numbers inside the floor plan or null; `cycleMinutes` 1–180 or null; `staffStatus` as above or null.
 
 ### `POST /admin/machines/{code}/fixed`
 Mark fixed: clears `staffStatus` and `staffNote`, marks every active report on the machine as undone
-by staff (`undoneAt` now, `resolvedBy: "staff"`, `adminStatus: "fixed"`), and bumps the machine's
+by staff (`undoneAt` now, `resolvedBy: "staff"`, `adminStatus: "fixed"`, `fixedAt` now), and bumps the machine's
 `reportVersion` so the reporting API recomputes its status (→ unknown until new reports arrive).
 Returns `{ "machine": …, "cleared": 3 }`.
 
@@ -107,9 +111,9 @@ unknown and no reports. Returns the machine (201).
 No new tables. Extra attributes on existing items:
 
 - Rooms: `floorPlan`, `layoutVerified`.
-- Machines: `number`, `location`, `stack`, `spot`, `washId`, `staffStatus`, `staffNote`, `staffUpdatedAt`,
-  `inventoryVerified`.
-- Reports: `adminStatus`, `resolvedBy`.
+- Machines: `number`, `location`, `stack`, `spot`, `washId`, `cycleMinutes`, `staffStatus`, `staffNote`,
+  `staffUpdatedAt`, `inventoryVerified`.
+- Reports: `adminStatus`, `resolvedBy`, `fixedAt`.
 
 `infra/seed_hedrick.py` fills the layout attributes for Hedrick Summit only where they're missing
 (`if_not_exists`), so a redeploy never overwrites what staff edited.

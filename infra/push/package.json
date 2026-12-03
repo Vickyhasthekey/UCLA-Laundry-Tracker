@@ -1,0 +1,6 @@
+{
+  "name": "laundry-push", "private": true, "type": "module",
+  "scripts": {"test": "node --test", "build": "esbuild src/handler.mjs --bundle --platform=node --target=node22 --format=cjs --outfile=build/index.js", "vapid": "node scripts/vapid.mjs"},
+  "dependencies": {"@aws-sdk/client-scheduler": "^3.0.0", "@aws-sdk/client-secrets-manager": "^3.0.0", "@aws-sdk/client-dynamodb": "^3.0.0", "@aws-sdk/lib-dynamodb": "^3.0.0", "web-push": "^3.6.7"},
+  "devDependencies": {"esbuild": "^0.25.0"}
+}

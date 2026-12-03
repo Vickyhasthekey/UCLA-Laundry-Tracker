@@ -136,6 +136,15 @@ missing, so staff edits to machines (type, label, number, position, notes) are k
 Staff changes are logged to the `Staff` function's log group (seven-day retention)
 with the staff email, route and target, never request bodies.
 
+## Timer alerts
+
+The same deploy adds the `Push` Lambda (`infra/push/`), an EventBridge Scheduler group
+(`laundry-reporting-dev-timers`) and the role Scheduler uses to call the Lambda
+([push.md](push.md)). The first deploy after this change generates the VAPID key pair
+straight into the `PushVapidSecret` secret; later deploys leave it alone. No manual step.
+`infra/publish_frontend.py` uploads `sw.js` and `manifest.webmanifest` with `no-cache`, so
+service-worker updates reach students right away.
+
 ## Verification
 
 - SAM lint: `sam validate --lint -t infra/template.yaml --region us-east-2 --profile laundry-dev`.

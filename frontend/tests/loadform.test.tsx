@@ -108,3 +108,36 @@ describe('start the timer from the AI result', () => {
     expect(renderToStaticMarkup(createElement(SuggestionDetails, { m: fresh, res }))).toContain('Start 51-min timer');
   });
 });
+
+describe('live AI requests', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => { vi.resetModules(); vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test'); vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} }); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  const reply = (extra = {}) => new Response(JSON.stringify({ setting: 'cold', extraMin: null, worked: 2, loads: 2, why: 'Cold suits jeans.', beforeYouStart: [], hangToDry: null, airDry: false, remainingToday: 8, cached: false, ...extra }));
+  const live = async () => { const { S } = await import('../src/store'); const w = S.machines.find(m => m.kind === 'washer')!; return { S, m: { ...w, id: 'hs-6', live: true, status: 'unknown' as const, mine: null } }; };
+  it('asks once when the same question is asked twice at the same time', async () => {
+    const { m } = await live(); const { tips } = await import('../src/lib/tips');
+    fetchMock.mockImplementation(() => Promise.resolve(reply()));
+    const [a, b] = await Promise.all([tips(m, ['Jeans'], '', true), tips(m, ['Jeans'], '', true)]);
+    expect(fetchMock).toHaveBeenCalledTimes(1); expect(a.why).toBe(b.why); expect(a.left).toBe(8);
+    await tips(m, ['Jeans'], '', true); expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('shows tips left today on the form and on the answer, and says when an answer was reused', async () => {
+    const { S, m } = await live(); const A = await import('../src/lib/actions'), { Helper, SuggestionDetails } = await import('../src/student/Tips');
+    S.machines = [...S.machines.filter(x => x.id !== m.id), m];
+    A.rememberAiLeft(8);
+    expect(renderToStaticMarkup(createElement(Helper, { id: m.id }))).toContain('8 AI tips left today.');
+    S.aiLeft = { n: 3, day: 'Mon Jan 01 2001' };
+    expect(renderToStaticMarkup(createElement(Helper, { id: m.id }))).not.toContain('left today');
+    const res = { ai: true, set: { heat: 'cold' as const, extra: 0 }, why: 'x', faster: null, steps: [], hang: null };
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m, res: { ...res, left: 1 } }))).toContain('1 AI tip left today.');
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m, res: { ...res, cached: true, left: 1 } }))).toContain('no AI tip used');
+  });
+  it('pre-fills the timer with the cycle time staff set, until the student uses their own', async () => {
+    const { S, m } = await live(); const { SuggestionDetails } = await import('../src/student/Tips');
+    const res = { ai: true, set: { heat: 'cold' as const, extra: 0 }, why: 'x', faster: null, steps: [], hang: null };
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m: { ...m, cycleMin: 31 }, res }))).toContain('Start 31-min timer');
+    S.durations = { 'hs-6': 40 };
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m: { ...m, cycleMin: 31 }, res }))).toContain('Start 40-min timer');
+  });
+});

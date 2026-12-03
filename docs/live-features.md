@@ -8,45 +8,70 @@ features directly from its map: see [Hedrick integration](hedrick-integration.md
 ## Personal timers
 
 Choose a machine, choose a setting, enter the duration shown on the physical
-machine (1–180 base minutes), and tap **Start timer**. For dryers, selected
+machine (1–180 base minutes), and tap **Start timer**. The duration starts at the
+last time this browser used on that machine, else the machine's normal cycle time
+set by staff on `/admin`, else 30 minutes. Clothes tips can also start the timer
+directly from their answer (see below). For dryers, selected
 extra minutes are added automatically: 30 base + 9 extra starts a 39-minute
 timer. The total is shown before starting. Start the machine yourself.
 The timer uses an absolute end timestamp saved in this browser, survives reload,
 and supports cancellation and extensions up to 240 total minutes.
 
 A timer never changes shared machine health or WASH availability, and does not
-send a machine-start command. The reminder appears while the page is open;
-there are no background push notifications, cross-device synchronization, or
-claims that the physical cycle has actually ended. After the timer finishes,
+send a machine-start command. The reminder appears while the page is open.
+Students can also turn on **Alert me even if I close this page** for a Web Push
+notification at the end time: see [push.md](push.md). There is no cross-device
+synchronization, and no claim that the physical cycle has actually ended. After the timer finishes,
 **Report how it went** opens the normal reporting form; completion alone never
 creates a successful report. Timers are scoped to the configured API URL so
 old prototype timers do not enter the live environment.
 
 ## AI clothing suggestions
 
-Choose **Clothes tips (AI)** on a machine, select clothing categories and/or type
-a description, then **Get tips**. This invokes Amazon Bedrock's
+Choose **Clothes tips (AI)** on a machine and answer **What's in this load?**:
+clothes (Sweaters asks what they're made of; Delicates asks what the label says),
+colors and **New clothes** (washers only), load size, optional care-label answers
+(shown first on dryers), and anything else as free text. **Same as last time**
+restores the previous answers. The answers become short tags for the API (at most
+8 tags of 40 characters, care labels first; any overflow joins the text), e.g.
+`Sweaters (wool or cashmere)`, `Label: do not tumble dry`, `Load: full`. Then **Get tips**. This invokes Amazon Bedrock's
 `amazon.nova-lite-v1:0` directly within `us-east-2` using Converse. There is no
 cross-Region inference, browser API key, user WASH login, or photo upload.
 
 The feature Lambda is separate from Grace's pinned reporting Lambda. It can
 read the machine-code index, read its HMAC secret, use the rate-limit table, and
-invoke that one Bedrock model. It has no permission to edit reports or machines.
-The prompt uses only machine type and clothing details, not invented success
-statistics. Structured output is checked against allowed machine settings.
+invoke that one Bedrock model, and **read** (query only) the asking machine's
+reports. It has no permission to edit reports or machines. The prompt gets the
+machine type, the clothing details, and this machine's real report counts when
+there are any: "worked fine" per setting over 30 days and problems over 7 days
+(reports a student undid are left out). The model may say students report a
+setting working here but must not quote numbers or invent evidence; the answer's
+`worked`/`loads` counts come from the reports, never from the model. Structured output is checked against allowed machine settings.
 Errors are displayed explicitly; sample/rule-based tips do not masquerade as AI.
 
 The request is limited to 300 description characters and eight short tags;
 output is capped at 650 tokens. Atomic rate limits are 3 requests/browser/minute,
 10/browser/day, 30/IP/day, and 100 for the whole app/day (UTC buckets).
-Limits include failed model attempts. Device IDs and IPs are HMAC-hashed;
+Limits include failed model attempts. Each answer says how many AI tips this
+browser has left today (`remainingToday`), and the form shows it.
+
+**Repeat questions are cached.** A question with tags only (no typed text) on the
+same machine type, with the same shrink preference and the same report counts,
+reuses an answer from the last 24 hours (`cached: true`) without a model call or
+using quota. Typed questions are never cached, so nothing a student types is stored.
+Cached answers live in the rate-limit table and expire by TTL. Device IDs and IPs are HMAC-hashed;
 clothing descriptions, model output, and identifiers are not logged by our code.
 The screen explains that details go to Amazon Bedrock and that care labels take
-priority. No clothing details are stored in DynamoDB. Bedrock's own project
+priority. Only answers to tag-only questions are stored (24 hours); no typed
+clothing details are stored in DynamoDB. Bedrock's own project
 logging/retention settings are independent of application logging.
 
-These are general suggestions, not machine-specific recommendations. A returned
-air-dry recommendation disables the use-setting/timer action for that answer.
+The answer screen shows this machine's student reports for the suggested setting
+("students say Low heat worked 4 of 5 times on Dryer 13", or that there are none
+yet), and a cycle-time field with **Start N-min timer**, which starts the timer
+with the suggested setting in one tap. **Change the setting first** goes to the
+machine page instead. A returned air-dry recommendation disables the timer for
+that answer.
 
 ## WASH availability: configuration required
 

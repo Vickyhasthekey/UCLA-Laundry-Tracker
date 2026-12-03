@@ -66,7 +66,7 @@ export function createApp({ store, config, now = () => Date.now(), log = () => {
       if (typeof params.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(params.id)) fail(404, 'REPORT_NOT_FOUND', 'Report not found');
       const item = await store.findReport(params.id);
       if (!item || !item.machineCode) fail(404, 'REPORT_NOT_FOUND', 'Report not found');
-      const updated = await store.setReportAdminStatus(item, status);
+      const updated = await store.setReportAdminStatus(item, status, new Date(now()).toISOString());
       if (!updated) fail(404, 'REPORT_NOT_FOUND', 'Report not found');
       return respond(200, toAdminReport(updated));
     },

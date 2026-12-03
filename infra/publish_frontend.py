@@ -39,8 +39,14 @@ def main():
         raise ValueError('Missing production frontend build')
     # Hashed assets can be cached. Upload the entry point last and keep it fresh.
     destination = 's3://' + outputs['WebsiteBucket']
-    subprocess.run(['aws', 's3', 'sync', str(build), destination, '--exclude', 'index.html',
+    # The service worker and manifest must update right away, like the entry point.
+    fresh = ['index.html', 'sw.js', 'manifest.webmanifest']
+    subprocess.run(['aws', 's3', 'sync', str(build), destination, *[a for f in fresh for a in ('--exclude', f)],
                     '--cache-control', 'public,max-age=31536000,immutable'], env=env, check=True)
+    for name, kind in [('sw.js', 'text/javascript'), ('manifest.webmanifest', 'application/manifest+json')]:
+        if (build / name).is_file():
+            subprocess.run(['aws', 's3', 'cp', str(build / name), destination + '/' + name,
+                            '--cache-control', 'no-cache,max-age=0', '--content-type', kind], env=env, check=True)
     subprocess.run(['aws', 's3', 'cp', str(build / 'index.html'), destination + '/index.html',
                     '--cache-control', 'no-cache,max-age=0', '--content-type', 'text/html'], env=env, check=True)
     session.client('cloudfront').create_invalidation(DistributionId=outputs['DistributionId'], InvalidationBatch={

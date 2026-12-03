@@ -6,7 +6,7 @@ import { S, UI, emit, now as clockNow } from '../store';
 import { Chip, I } from '../components/ui';
 import { ago, allRooms, byId, mName, room, tileCls } from '../lib/machines';
 import { apiEnabled } from '../lib/transport';
-import { byHour, inRange, niceScale, perDay, previousProblems, RANGES, roomStatus, topMachines, topProblems, type Fact } from '../lib/insights';
+import { byHour, duration, inRange, niceScale, perDay, previousProblems, RANGES, roomStatus, timeToFix, topMachines, topProblems, type Fact } from '../lib/insights';
 import { feed } from './staffActions';
 
 const LIVE = apiEnabled;
@@ -102,6 +102,7 @@ export function Insights({ loading }: { loading?: boolean }) {
   const prev = previousProblems(all, days, rid, now), delta = prev === null ? null : problems.length - prev;
   const open = S.adminReports.filter(r => (r.status === 'New' || r.status === 'Needs a check') && (rid === 'all' || byId(r.machineId)?.room === rid)).length;
   const machines = S.machines.filter(m => rid === 'all' || m.room === rid), out = machines.filter(m => m.status === 'out').length;
+  const fix = timeToFix(facts);
   const daily = perDay(facts, days, now), every = Math.ceil(days / 7);
   const probs = topProblems(facts).slice(0, 8), worst = topMachines(facts), hours = byHour(facts);
   const rooms = allRooms().filter(r => rid === 'all' || r.id === rid);
@@ -119,6 +120,7 @@ export function Insights({ loading }: { loading?: boolean }) {
         <Tile label="Problem reports" value={loading ? '–' : problems.length.toLocaleString()} sub={delta === null || loading ? null : <span className={delta > 0 ? 'ins-up' : delta < 0 ? 'ins-down' : 'muted'}>{delta === 0 ? 'Same as' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} vs`} the {days} days before</span>} />
         <Tile label="“Worked fine” reports" value={loading ? '–' : (facts.length - problems.length).toLocaleString()} />
         <Tile label="Open problems now" value={loading ? '–' : open} sub={<span className="muted">New or needs a check</span>} />
+        <Tile label="Median time to fix" value={loading ? '–' : fix ? duration(fix.median) : '–'} sub={<span className="muted">{fix ? `from ${plural(fix.count, 'fixed report')}` : 'No fixed reports yet'}</span>} />
         <Tile label="Out of order now" value={out} sub={<span className="muted">of {plural(machines.length, 'machine')}</span>} />
       </div>
       {empty ? <div className="card"><p className="empty-a">No reports in the last {days} days{rid === 'all' ? '' : ` in ${room(rid).name}`}.</p></div> : <div className="ins-grid">

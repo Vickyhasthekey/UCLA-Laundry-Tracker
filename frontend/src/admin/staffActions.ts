@@ -32,7 +32,7 @@ export const feed: { facts: Fact[]; at: number } = { facts: [], at: 0 };
 export function toFact(r: StaffReport): Fact {
   const problem = r.outcome === 'problem';
   return { id: r.id, machineId: r.machineCode, roomId: r.roomId, at: Date.parse(r.createdAt) || 0, problem,
-    labels: problem ? r.symptoms.map(problemLabel) : [], status: ADMIN_LABEL[r.adminStatus] || 'New', byStudent: r.resolvedBy === 'student' };
+    labels: problem ? r.symptoms.map(problemLabel) : [], status: ADMIN_LABEL[r.adminStatus] || 'New', byStudent: r.resolvedBy === 'student', fixedAt: r.fixedAt ? Date.parse(r.fixedAt) || null : null };
 }
 
 /** One request feeds both pages: the inbox (problems; reports the student undid are left out) and Insights. */

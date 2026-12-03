@@ -38,7 +38,7 @@ function fromSummary(a: MachineSummary, roomId: string, prev?: Machine): Machine
     issue: a.topReason ? { text: REASON_TEXT[a.topReason], count: Math.max(1, a.openReports), since: prev?.issue?.since ?? now() } : null,
     note: prev?.note || '', loads2w: prev?.loads2w ?? 0, updatedAt: prev?.updatedAt ?? now(), openReportId: prev?.openReportId,
     backendReason: prev?.backendReason, availability: prev?.availability, availabilityAt: prev?.availabilityAt, availabilityState: prev?.availabilityState,
-    sameMine: prev?.sameMine, label: prev?.label, washId: prev?.washId, spot: prev?.spot, staffStatus: prev?.staffStatus, verified: prev?.verified,
+    sameMine: prev?.sameMine, label: prev?.label, washId: prev?.washId, cycleMin: prev?.cycleMin, spot: prev?.spot, staffStatus: prev?.staffStatus, verified: prev?.verified,
   };
   if (prev?.label) { m.num = prev.num; m.kind = prev.kind; }
   keepMine(m, prev); staffWins(m);
@@ -57,7 +57,7 @@ export function applyLayout(roomId: string, layout: RoomLayout | null) {
   const byCode = new Map(layout.machines.map(x => [x.code, x]));
   for (const m of S.machines) {
     const x = m.live && m.room === roomId ? byCode.get(m.id) : undefined; if (!x) continue;
-    Object.assign(m, { num: x.number ?? m.num, kind: x.type, label: x.label, loc: x.location || 'Spot in the room not added yet', stack: x.stack, washId: x.washId,
+    Object.assign(m, { num: x.number ?? m.num, kind: x.type, label: x.label, loc: x.location || 'Spot in the room not added yet', stack: x.stack, washId: x.washId, cycleMin: x.cycleMinutes ?? null,
       spot: x.spot, staffStatus: x.staffStatus, note: x.staffNote || '', verified: x.verified });
     staffWins(m);
   }
@@ -100,6 +100,13 @@ function backToSample() {
   S.machines = fresh.machines; S.liveRooms = []; S.source = 'sample';
 }
 
+/** Runs `fn` over `items`, `size` at a time, keeping the input order. */
+export async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(...await Promise.all(items.slice(i, i + size).map(fn)));
+  return out;
+}
+
 /** Load every room and its machines. Safe to call again to refresh. */
 export async function syncLive() {
   if (!apiEnabled) { if (S.source === 'live') backToSample(); setLive('off'); emit(); return; }
@@ -107,9 +114,13 @@ export async function syncLive() {
   try {
     const previousSource = S.source;
     const rooms = await api.rooms();
-    const details = [];
+    // A room's machines and its layout load together; at most 4 requests run at once, well under
+    // the API's throttle (5 per second, bursts of 10).
     const layouts = new Map<string, RoomLayout | null>();
-    for (const r of rooms) { details.push(await api.room(r.id)); layouts.set(r.id, await layoutOf(r.id)); } // one at a time: the API is throttled
+    const details = await inBatches(rooms, 2, async r => {
+      const [d, layout] = await Promise.all([api.room(r.id), layoutOf(r.id)]);
+      layouts.set(r.id, layout); return d;
+    });
     const prev = new Map(S.machines.filter(m => m.live).map(m => [m.id, m]));
     S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id))));
     S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, live: true }));

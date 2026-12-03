@@ -70,7 +70,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   const m = byId(id);
   const best = m ? bestRow(m) : { heat: 'medium' as const, extra: 0, n: 0, d: 0 };
   const [set, setSet] = useState<Setting>(() => (S.preset && S.preset[id]) || { heat: best.heat, extra: best.extra });
-  const [minutes, setMinutes] = useState(() => String(S.durations?.[id] ?? 30));
+  const [minutes, setMinutes] = useState(() => String(S.durations?.[id] ?? m?.cycleMin ?? 30));
   const mapRef = useRef<HTMLElement>(null);
   const live = !!m?.live;
   // Runs again when API data replaces the sample machine (e.g. a QR link opened before it loaded).

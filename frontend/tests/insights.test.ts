@@ -40,3 +40,15 @@ describe('insights', () => {
       .toMatchObject({ machineId: 'hs-29', problem: true, labels: ['Won’t start', 'No heat'], status: 'Needs a check', byStudent: true });
   });
 });
+
+import { duration, timeToFix } from '../src/lib/insights';
+describe('time to fix', () => {
+  it('is the median over problem reports staff fixed', () => {
+    const base = { machineId: 'hs-1', roomId: 'h', problem: true, labels: [], status: 'Fixed' as const, byStudent: false };
+    const fx = (h: number) => ({ ...base, id: String(h), at: 0, fixedAt: h * 36e5 });
+    expect(timeToFix([fx(1), fx(5), fx(30), { ...base, id: 'open', at: 0, fixedAt: null }])).toEqual({ median: 5 * 36e5, count: 3 });
+    expect(timeToFix([fx(2), fx(4)])!.median).toBe(3 * 36e5);
+    expect(timeToFix([{ ...base, id: 'x', at: 0 }])).toBeNull();
+    expect([duration(20 * 6e4), duration(5 * 36e5), duration(52 * 36e5), duration(48 * 36e5)]).toEqual(['20 min', '5 h', '2 d 4 h', '2 d']);
+  });
+});

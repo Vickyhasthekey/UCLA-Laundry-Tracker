@@ -259,7 +259,7 @@ function LiveEditModal({ m }: { m: Machine }) {
   const [st, setSt] = useState<Status>(editable(m)), [note, setNote] = useState(m.staffStatus ? m.note || '' : '');
   const [kind, setKind] = useState<Kind>(m.kind), [num, setNum] = useState(String(m.num));
   const [loc, setLoc] = useState(m.loc.startsWith('Spot in the room') ? '' : m.loc), [stack, setStack] = useState(m.stack || '');
-  const [washId, setWashId] = useState(m.washId || ''), [verified, setVerified] = useState(!!m.verified), [spot, setSpot] = useState<Spot | null>(m.spot || null);
+  const [cycle, setCycle] = useState(m.cycleMin ? String(m.cycleMin) : ''), [washId, setWashId] = useState(m.washId || ''), [verified, setVerified] = useState(!!m.verified), [spot, setSpot] = useState<Spot | null>(m.spot || null);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   // The next machine in this room nobody has checked yet, in number order after this one.
   const roomMs = S.machines.filter(x => x.room === m.room).sort((a, b) => a.num - b.num);
@@ -267,10 +267,12 @@ function LiveEditModal({ m }: { m: Machine }) {
   const save = async (andNext = false) => {
     const n = parseInt(num, 10); if (!n || n < 1 || n > 999) { setErr('Enter a machine number from 1 to 999.'); return; }
     if (washId && !/^[A-Za-z0-9]{1,12}$/.test(washId.trim())) { setErr('The WASH ID is letters and digits only, as printed on the sticker.'); return; }
+    const cyc = cycle.trim() ? Number(cycle) : null;
+    if (cyc !== null && (!Number.isInteger(cyc) || cyc < 1 || cyc > 180)) { setErr('Enter the cycle time as whole minutes from 1 to 180, or leave it empty.'); return; }
     const staffStatus = L.TO_STAFF[st] ?? null;
     setBusy(true); setErr('');
     const res = await L.editMachine(m, { type: kind, number: n, label: `${kindName(kind)} ${n}`, location: loc.trim() || null, stack: stack.trim() || null,
-      washId: washId.trim().toUpperCase() || null, verified, spot, staffStatus, staffNote: staffStatus ? note.trim() || null : null });
+      washId: washId.trim().toUpperCase() || null, cycleMinutes: cyc, verified, spot, staffStatus, staffNote: staffStatus ? note.trim() || null : null });
     setBusy(false);
     if (res) { setErr(res); return; }
     UI.modal = andNext && nextUnchecked ? { type: 'edit', id: nextUnchecked.id } : null; toast(`${kindName(kind)} ${n} saved. Students see it now.`);
@@ -284,6 +286,8 @@ function LiveEditModal({ m }: { m: Machine }) {
       <label className="lbl-a" htmlFor="eloc">Where it is</label><input id="eloc" className="inp" value={loc} maxLength={80} placeholder="e.g. Aisle 2 · left side" onChange={e => setLoc(e.target.value)} />
       <label className="lbl-a" htmlFor="estack">Stack (optional)</label><input id="estack" className="inp" value={stack} maxLength={80} placeholder="e.g. Stack 13/14 · top" onChange={e => setStack(e.target.value)} />
       <label className="lbl-a" htmlFor="ewash">WASH machine ID (on its sticker)</label><input id="ewash" className="inp" value={washId} maxLength={12} placeholder="e.g. IKW644" onChange={e => setWashId(e.target.value)} />
+      <label className="lbl-a" htmlFor="ecycle">Normal cycle time (minutes)</label><input id="ecycle" className="inp" inputMode="numeric" value={cycle} maxLength={3} placeholder={m.kind === 'dryer' ? 'e.g. 45' : 'e.g. 31'} onChange={e => setCycle(e.target.value.replace(/\D/g, ''))} />
+      <p className="sm muted m0">Shown on the machine at the start of a normal cycle. Students’ timers start at this time.</p>
       <p className="lbl-a">Position on the floor map</p>
       <SpotPicker m={{ ...m, num: parseInt(num, 10) || m.num }} spot={spot} setSpot={setSpot} />
       <label className="checkrow"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /><span>I checked this in the room: number, type, position and WASH ID are right</span></label>

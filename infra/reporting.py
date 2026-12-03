@@ -68,10 +68,13 @@ def template_for(artifact):
             'CodeUri': str(ROOT / 'infra/features/build'), 'Timeout': 25, 'MemorySize': 256,
             'Environment': {'Variables': {
                 'MACHINES_TABLE': {'Ref': 'Machines'}, 'RATE_LIMIT_TABLE': {'Ref': 'RateLimits'},
+                'REPORTS_TABLE': {'Ref': 'Reports'},
                 'DEVICE_HASH_SECRET_ARN': {'Ref': 'DeviceHashSecret'}}},
             'Policies': [{'Statement': [
                 {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource':
                  {'Fn::Sub': '${Machines.Arn}/index/ByCode'}},
+                # Read-only: one machine's recent reports, for the counts in clothes tips.
+                {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource': {'Fn::GetAtt': ['Reports', 'Arn']}},
                 {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem'],
                  'Resource': {'Fn::GetAtt': ['RateLimits', 'Arn']}},
                 {'Effect': 'Allow', 'Action': ['secretsmanager:GetSecretValue'], 'Resource': {'Ref': 'DeviceHashSecret'}},
@@ -84,6 +87,7 @@ def template_for(artifact):
         'LogGroupName': {'Fn::Sub': '/aws/lambda/${Features}'}, 'RetentionInDays': 7}}
     template['Outputs']['FeaturesFunction'] = {'Value': {'Ref': 'Features'}}
     add_staff(template)
+    add_push(template)
     return template
 
 
@@ -162,6 +166,67 @@ def add_staff(template):
         'StaffAuthDomain': {'Value': auth_domain}})
 
 
+PUSH_ROUTES = [('PushConfig', 'GET', '/push-config'), ('PutTimer', 'PUT', '/timers/{id}'), ('DeleteTimer', 'DELETE', '/timers/{id}')]
+VAPID_PENDING = '{"pending":true}'
+
+
+def add_push(template):
+    """Timer alerts when the page is closed: Web Push sent by EventBridge Scheduler (docs/push.md)."""
+    resources = template['Resources']
+    cors = resources['Api']['Properties']['CorsConfiguration']
+    if 'PUT' not in cors['AllowMethods']:
+        cors['AllowMethods'].insert(cors['AllowMethods'].index('OPTIONS'), 'PUT')
+    function_name = {'Fn::Sub': '${AWS::StackName}-push'}
+    # Filled with a generated key pair by ensure_vapid() after the first deploy; CloudFormation
+    # never overwrites it because this placeholder doesn't change.
+    resources['PushVapidSecret'] = {'Type': 'AWS::SecretsManager::Secret', 'DeletionPolicy': 'Retain', 'UpdateReplacePolicy': 'Retain',
+        'Properties': {'Description': 'VAPID key pair for timer push alerts; server-only', 'SecretString': VAPID_PENDING}}
+    resources['PushScheduleGroup'] = {'Type': 'AWS::Scheduler::ScheduleGroup', 'Properties': {'Name': {'Fn::Sub': '${AWS::StackName}-timers'}}}
+    resources['PushSchedulerRole'] = {'Type': 'AWS::IAM::Role', 'Properties': {
+        'AssumeRolePolicyDocument': {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow',
+            'Principal': {'Service': 'scheduler.amazonaws.com'}, 'Action': 'sts:AssumeRole',
+            'Condition': {'StringEquals': {'aws:SourceAccount': {'Ref': 'AWS::AccountId'}}}}]},
+        'Policies': [{'PolicyName': 'invoke-push', 'PolicyDocument': {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow',
+            'Action': 'lambda:InvokeFunction',
+            'Resource': {'Fn::Sub': 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-push'}}]}}]}}
+    resources['Push'] = {
+        'Type': 'AWS::Serverless::Function',
+        'Properties': {
+            'FunctionName': function_name, 'Runtime': 'nodejs22.x', 'Handler': 'index.handler',
+            'CodeUri': str(ROOT / 'infra/push/build'), 'Timeout': 15, 'MemorySize': 256,
+            'Environment': {'Variables': {
+                'RATE_LIMIT_TABLE': {'Ref': 'RateLimits'}, 'DEVICE_HASH_SECRET_ARN': {'Ref': 'DeviceHashSecret'},
+                'VAPID_SECRET_ARN': {'Ref': 'PushVapidSecret'}, 'SCHEDULE_GROUP': {'Ref': 'PushScheduleGroup'},
+                'SCHEDULER_ROLE_ARN': {'Fn::GetAtt': ['PushSchedulerRole', 'Arn']},
+                'SITE_URL': {'Fn::Sub': 'https://${Distribution.DomainName}'}}},
+            'Policies': [{'Statement': [
+                {'Effect': 'Allow', 'Action': ['scheduler:CreateSchedule', 'scheduler:UpdateSchedule', 'scheduler:DeleteSchedule'],
+                 'Resource': {'Fn::Sub': 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${PushScheduleGroup}/*'}},
+                {'Effect': 'Allow', 'Action': 'iam:PassRole', 'Resource': {'Fn::GetAtt': ['PushSchedulerRole', 'Arn']},
+                 'Condition': {'StringEquals': {'iam:PassedToService': 'scheduler.amazonaws.com'}}},
+                {'Effect': 'Allow', 'Action': ['dynamodb:UpdateItem'], 'Resource': {'Fn::GetAtt': ['RateLimits', 'Arn']}},
+                {'Effect': 'Allow', 'Action': ['secretsmanager:GetSecretValue'],
+                 'Resource': [{'Ref': 'DeviceHashSecret'}, {'Ref': 'PushVapidSecret'}]}]}],
+            'Events': {name: {'Type': 'HttpApi', 'Properties': {'ApiId': {'Ref': 'Api'}, 'Path': path, 'Method': method}}
+                       for name, method, path in PUSH_ROUTES}}}
+    resources['PushLogs'] = {'Type': 'AWS::Logs::LogGroup', 'Properties': {
+        'LogGroupName': {'Fn::Sub': '/aws/lambda/${Push}'}, 'RetentionInDays': 7}}
+    template['Outputs'].update({'PushFunction': {'Value': {'Ref': 'Push'}}, 'PushVapidSecretArn': {'Value': {'Ref': 'PushVapidSecret'}}})
+
+
+def ensure_vapid(session, outputs):
+    """Generates the VAPID key pair once. The keys go straight into Secrets Manager, never to the terminal."""
+    sm = session.client('secretsmanager')
+    arn = outputs['PushVapidSecretArn']
+    if sm.get_secret_value(SecretId=arn)['SecretString'] != VAPID_PENDING:
+        return
+    keys = subprocess.check_output(['node', 'scripts/vapid.mjs'], cwd=ROOT / 'infra/push', text=True)
+    if set(json.loads(keys)) != {'publicKey', 'privateKey'}:
+        raise ValueError('Unexpected VAPID key output')
+    sm.put_secret_value(SecretId=arn, SecretString=keys)
+    print('Timer alerts: VAPID keys created.')
+
+
 def run(command, cwd=ROOT, env=None):
     subprocess.run(command, cwd=cwd, env=env, check=True)
 
@@ -200,10 +265,11 @@ def prepare():
     run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=features)
     run(['npm', 'test'], cwd=features)
     run(['npm', 'run', 'build'], cwd=features)
-    staff = ROOT / 'infra/staff'
-    run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=staff)
-    run(['npm', 'test'], cwd=staff)
-    run(['npm', 'run', 'build'], cwd=staff)
+    for name in ('staff', 'push'):
+        package = ROOT / 'infra' / name
+        run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=package)
+        run(['npm', 'test'], cwd=package)
+        run(['npm', 'run', 'build'], cwd=package)
     generated = ARTIFACTS / 'reporting-template.json'
     generated.write_text(json.dumps(template_for(artifact), indent=2) + '\n')
     run(['sam', 'validate', '--lint', '-t', str(generated), '--region', REGION])
@@ -246,6 +312,7 @@ def deploy(source, generated, commit, profile, publish_test_page=False):
     run(['npm', 'run', 'seed', '--', '--apply', '--confirm-demo'], cwd=source / 'backend', env=seed_env)
     from seed_hedrick import seed
     seed(session, outputs, apply=True)
+    ensure_vapid(session, outputs)
     # Backend updates must not overwrite the integrated React frontend.
     if not existing or publish_test_page:
         with tempfile.TemporaryDirectory(prefix='laundry-reporting-site-') as temporary:

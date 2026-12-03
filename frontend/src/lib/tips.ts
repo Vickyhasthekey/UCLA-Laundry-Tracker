@@ -6,7 +6,7 @@ import { api } from './api';
 import { bestRow, mName, rowFor, rowSub } from './machines';
 import type { Heat, Machine, Setting } from '../types';
 
-export interface Tips { ai: boolean; set: Setting; why: string; faster: (Setting & { caveat: string }) | null; steps: string[]; hang: string | null; airDry?: boolean }
+export interface Tips { ai: boolean; set: Setting; why: string; faster: (Setting & { caveat: string }) | null; steps: string[]; hang: string | null; airDry?: boolean; left?: number | null; cached?: boolean }
 
 interface Sampler { json?: (p: string, o: object) => Promise<unknown>; (p: string, o: object): Promise<{ text: string }> }
 declare global { interface Window { claude?: { use: (name: string) => Sampler | Promise<Sampler> } } }
@@ -68,11 +68,22 @@ export function ruleTips(m: Machine, clothes: string[], text: string, avoid: boo
 
 interface AiReply { heat?: string; extra?: number | string; why?: string; faster?: { heat?: string; extra?: number | string; caveat?: string } | null; steps?: unknown[]; hang?: string | null }
 
+type TipsRequest = Parameters<typeof api.clothesTips>[0];
+const inFlight = new Map<string, ReturnType<typeof api.clothesTips>>();
+/** The same question asked again while the first is still running gets the same answer, so one
+ *  tap never costs two AI requests (React runs effects twice in development). */
+function askOnce(body: TipsRequest) {
+  const key = JSON.stringify(body), running = inFlight.get(key);
+  if (running) return running;
+  const p = api.clothesTips(body).finally(() => inFlight.delete(key));
+  inFlight.set(key, p); return p;
+}
+
 export async function tips(m: Machine, clothes: string[], text: string, avoid: boolean): Promise<Tips> {
   const rules = ruleTips(m, clothes, text, avoid);
   if (m.live) {
-    const t = await api.clothesTips({ machineId: m.id, text, chips: clothes, avoidShrinking: avoid });
-    return { ai: true, set: { heat: t.setting, extra: t.extraMin || 0 }, why: t.why, faster: null, steps: t.beforeYouStart.slice(0, 3), hang: t.hangToDry, airDry: t.airDry };
+    const t = await askOnce({ machineId: m.id, text, chips: clothes, avoidShrinking: avoid });
+    return { ai: true, set: { heat: t.setting, extra: t.extraMin || 0 }, why: t.why, faster: null, steps: t.beforeYouStart.slice(0, 3), hang: t.hangToDry, airDry: t.airDry, left: t.remainingToday ?? null, cached: !!t.cached };
 
   }
   try {

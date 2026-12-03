@@ -26,6 +26,7 @@ export function Timer({ loadId }: { loadId: string }) {
         <div className="stat yellow"><span>{L.kind === 'dryer' ? 'Extra' : 'Rinse'}</span><b>{L.kind === 'dryer' ? (L.setting.extra ? '+' + L.setting.extra : '0') : (L.setting.extra ? '+1' : '0')}<small>{L.kind === 'dryer' ? 'min' : ''}</small></b></div>
       </div>
       <div className="trow"><span className="ti">{I('bell', 18)}</span><span>{m.live ? 'Show a reminder while this page is open' : 'Ping me when it’s done'}</span><Toggle dark on={L.ping} label="Ping me when it’s done" onClick={() => A.togglePing(L)} /></div>
+      {m.live ? <div className="trow"><span className="ti">{I('bell', 18)}</span><span>Alert me even if I close this page</span><Toggle dark on={!!L.push} label="Alert me even if I close this page" onClick={() => A.togglePush(L)} /></div> : null}
       <div className="row2">
         {L.kind === 'dryer' ? <Btn kind="grey" icon="plus" full onClick={() => A.addTime(L, 9)}>+9 min</Btn> : null}
         <Btn kind="dark" full onClick={() => sheet('cancel', { loadId: L.id })}>Cancel</Btn>

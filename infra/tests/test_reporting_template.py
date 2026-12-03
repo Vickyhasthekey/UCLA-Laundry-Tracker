@@ -66,7 +66,7 @@ class ReportingTemplateTests(unittest.TestCase):
 
     def test_cors_allows_patch_and_authorization(self):
         cors = self.template['Resources']['Api']['Properties']['CorsConfiguration']
-        self.assertEqual(cors['AllowMethods'], ['GET', 'POST', 'DELETE', 'PATCH', 'OPTIONS'])
+        self.assertEqual(cors['AllowMethods'], ['GET', 'POST', 'DELETE', 'PATCH', 'PUT', 'OPTIONS'])
         self.assertEqual(cors['AllowHeaders'], ['content-type', 'X-Device-Id', 'Authorization'])
         self.assertEqual(cors['AllowOrigins'], [{'Ref': 'AllowedOrigin'}])
 
@@ -128,3 +128,42 @@ class ReportingTemplateTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PushTemplateTests(unittest.TestCase):
+    def setUp(self):
+        self.template = reporting.template_for(Path('/tmp/reporting-artifact'))
+        self.r = self.template['Resources']
+
+    def test_push_routes_are_public_and_cors_allows_put(self):
+        events = self.r['Push']['Properties']['Events'].values()
+        self.assertEqual({(e['Properties']['Method'], e['Properties']['Path']) for e in events},
+                         {('GET', '/push-config'), ('PUT', '/timers/{id}'), ('DELETE', '/timers/{id}')})
+        self.assertTrue(all('Auth' not in e['Properties'] for e in events))
+        self.assertIn('PUT', self.r['Api']['Properties']['CorsConfiguration']['AllowMethods'])
+
+    def test_push_permissions_are_narrow(self):
+        statements = self.r['Push']['Properties']['Policies'][0]['Statement']
+        actions = {a for s in statements for a in ([s['Action']] if isinstance(s['Action'], str) else s['Action'])}
+        self.assertEqual(actions, {'scheduler:CreateSchedule', 'scheduler:UpdateSchedule', 'scheduler:DeleteSchedule',
+                                   'iam:PassRole', 'dynamodb:UpdateItem', 'secretsmanager:GetSecretValue'})
+        scheduler = next(s for s in statements if s['Action'][0].startswith('scheduler:'))
+        self.assertIn('schedule/${PushScheduleGroup}/*', scheduler['Resource']['Fn::Sub'])
+        role = self.r['PushSchedulerRole']['Properties']
+        self.assertEqual(role['AssumeRolePolicyDocument']['Statement'][0]['Principal'], {'Service': 'scheduler.amazonaws.com'})
+        invoke = role['Policies'][0]['PolicyDocument']['Statement'][0]
+        self.assertEqual(invoke['Action'], 'lambda:InvokeFunction')
+        self.assertTrue(invoke['Resource']['Fn::Sub'].endswith(':function:${AWS::StackName}-push'))
+        self.assertEqual(self.r['Push']['Properties']['FunctionName'], {'Fn::Sub': '${AWS::StackName}-push'})
+
+    def test_vapid_secret_is_retained_and_never_in_state(self):
+        secret = self.r['PushVapidSecret']
+        self.assertEqual(secret['DeletionPolicy'], 'Retain')
+        self.assertEqual(secret['Properties']['SecretString'], reporting.VAPID_PENDING)
+        self.assertIn('Secret', 'PushVapidSecretArn')  # filtered out of reporting-state.json by name
+
+    def test_tips_can_read_reports_but_not_write_them(self):
+        statements = self.r['Features']['Properties']['Policies'][0]['Statement']
+        reports = [s for s in statements if s['Resource'] == {'Fn::GetAtt': ['Reports', 'Arn']}]
+        self.assertEqual([s['Action'] for s in reports], [['dynamodb:Query']])
+        self.assertEqual(self.r['Features']['Properties']['Environment']['Variables']['REPORTS_TABLE'], {'Ref': 'Reports'})

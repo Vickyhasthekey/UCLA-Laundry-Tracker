@@ -10,6 +10,7 @@ export interface Fact {
   labels: string[];        // problem names, e.g. "Won’t start"
   status: AdminStatus;
   byStudent: boolean;      // the student undid it: a mistake, left out of every count
+  fixedAt?: number | null; // when staff fixed it (Mark fixed or moved to Fixed)
 }
 
 export const DAY = 864e5;
@@ -77,6 +78,23 @@ export function roomStatus(machines: Machine[], roomId: string) {
   const ms = machines.filter(m => m.room === roomId), c = { working: 0, look: 0, out: 0, none: 0 };
   for (const m of ms) c[bucket(m)]++;
   return { ...c, total: ms.length, checked: ms.filter(m => m.verified).length };
+}
+
+/** Median time from report to fix, over problem reports that staff fixed. Null when none are fixed. */
+export function timeToFix(facts: Fact[]) {
+  const t = facts.filter(f => f.problem && f.fixedAt && f.fixedAt >= f.at).map(f => f.fixedAt! - f.at).sort((a, b) => a - b);
+  if (!t.length) return null;
+  const mid = t.length >> 1;
+  return { median: t.length % 2 ? t[mid] : (t[mid - 1] + t[mid]) / 2, count: t.length };
+}
+/** "45 min", "5 h", "2 d 4 h". */
+export function duration(ms: number) {
+  const min = Math.round(ms / 60e3);
+  if (min < 60) return `${Math.max(1, min)} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h`;
+  const d = Math.floor(h / 24), rh = h % 24;
+  return rh ? `${d} d ${rh} h` : `${d} d`;
 }
 
 /** Clean axis maximum and step: 1, 2 or 5 times a power of ten, at most 4 steps. */

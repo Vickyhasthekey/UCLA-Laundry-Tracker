@@ -34,7 +34,7 @@ export function Helper({ id }: { id: string }) {
   const kind = m.kind, washer = kind === 'washer', set = (p: Partial<LoadForm>) => setF({ ...f, ...p });
   const last = S.lastLoadForm && canAsk(S.lastLoadForm) ? S.lastLoadForm : null;
   const untouched = !canAsk(f) && !f.color && !f.size && !f.care.length && !f.bleed;
-  const n = f.clothes.length;
+  const n = f.clothes.length, left = m.live ? A.aiLeftToday() : null;
   const goTips = () => { A.rememberLoadForm(f); const r = toRequest(f, kind); go('suggest', { id, clothes: r.chips, text: r.text, avoid: f.avoid }); };
   const care = <Section title="Care label says" note="optional"><Choices label="Care label says" opts={CARE[kind]} sel={f.care} onPick={c => set({ care: toggle(f.care, c) })} /></Section>;
   return (
@@ -55,7 +55,7 @@ export function Helper({ id }: { id: string }) {
       <h2 className="lf-h px24"><label htmlFor="lf-text">Anything else?</label></h2>
       <div className="inputbox lf-input"><textarea id="lf-text" rows={2} maxLength={MAX_NOTE} placeholder="e.g. white shirt with a coffee stain" value={f.text} onChange={e => set({ text: e.target.value })} /></div>
       <div className="px mt16"><div className="trow grey"><span className="tcol"><b>Avoid shrinking</b><em>Prefer lower temperatures when suitable</em></span><Toggle on={f.avoid} label="Avoid shrinking" onClick={() => set({ avoid: !f.avoid })} /></div></div>
-      {m.live ? <p className="sm muted px24 mt16">Details go to Amazon Bedrock for AI guidance. Don’t include personal information.</p> : null}
+      {m.live ? <p className="sm muted px24 mt16">Details go to Amazon Bedrock for AI guidance. Don’t include personal information.{left !== null ? ` ${left === 0 ? 'No AI tips left today on this phone; repeat questions with only tags still work.' : `${left} AI ${left === 1 ? 'tip' : 'tips'} left today.`}` : ''}</p> : null}
     </Screen>
   );
 }
@@ -66,7 +66,7 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
   useEffect(() => {
     const x = byId(id); if (!x) return;
     let off = false;
-    tips(x, clothes, text, avoid).then(r => { if (!off) setRes(r); }).catch(e => { if (!off) setError(e instanceof Error ? e.message : 'AI suggestions are unavailable.'); });
+    tips(x, clothes, text, avoid).then(r => { A.rememberAiLeft(r.left); if (!off) setRes(r); }).catch(e => { if (!off) setError(e instanceof Error ? e.message : 'AI suggestions are unavailable.'); });
     return () => { off = true; };
   }, [id, clothes, text, avoid]);
   if (!m) return null;
@@ -84,6 +84,9 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
 
 /** Where a live suggestion comes from, with this machine's student reports for that setting when there are any. */
 function liveSource(m: Machine, res: Tips, row: ReturnType<typeof rowFor>) {
+  return liveSourceText(m, res, row) + (res.cached ? ' Same answer as an earlier question; no AI tip used.' : typeof res.left === 'number' ? ` ${res.left} AI ${res.left === 1 ? 'tip' : 'tips'} left today.` : '');
+}
+function liveSourceText(m: Machine, res: Tips, row: ReturnType<typeof rowFor>) {
   if (res.airDry) return 'AI suggestion from Amazon Bedrock.';
   const setting = HEAT_LABEL[res.set.heat];
   return row && row.d
@@ -93,8 +96,8 @@ function liveSource(m: Machine, res: Tips, row: ReturnType<typeof rowFor>) {
 
 export function SuggestionDetails({ m, res }: { m: Machine; res: Tips }) {
   const [main, circ] = handParts(m.kind, res.set), row = rowFor(m, res.set.heat), fr = res.faster && rowFor(m, res.faster.heat);
-  // Pre-filled with the last cycle time used on this machine, so most people just tap Start.
-  const [minutes, setMinutes] = useState(() => String(S.durations?.[m.id] ?? 30));
+  // Pre-filled with the last time this student used here, else the cycle time staff set, so most people just tap Start.
+  const [minutes, setMinutes] = useState(() => String(S.durations?.[m.id] ?? m.cycleMin ?? 30));
   const startable = canStart(m) && !res.airDry, base = Number(minutes), extra = m.kind === 'dryer' ? res.set.extra : 0;
   const total = Number.isInteger(base) && base >= 1 && base <= 180 ? base + extra : null;
   return (

@@ -42,7 +42,8 @@ unknown stays unknown, and live availability is not inferred.
 No free-text report notes are submitted. AI clothing descriptions go to the
 separate Bedrock endpoint; personal timers are stored in the browser. WASH
 availability is separate from health and awaits a verified room mapping.
-See [live-features.md](live-features.md). Admin remains explicitly local-only. Unsupported v2 endpoints are
+See [live-features.md](live-features.md). The staff site at `/admin` is connected: Cognito sign-in, the
+reports inbox, machine inventory and Insights ([staff-api.md](staff-api.md)). Unsupported v2 endpoints are
 not called as if they exist. Backend failures produce errors and retry rather
 than silently substituting sample machines. The sample design prototype remains
 available locally when no API URL is set.
@@ -97,5 +98,6 @@ test harness when needed. Avoid the legacy infra/deploy.py for this environment.
 - Collect verified UCLA room/machine inventory; the current four machines are demo data.
 - Decide whether to change weighted status scoring to strict latest-report-wins.
 - WASH live data awaits a verified UCLA site code and machine mapping.
-- AI photo guidance, push alerts and staff backend remain future work.
+- AI photo guidance remains future work. The staff backend is in [staff-api.md](staff-api.md); timer
+  alerts when the page is closed are in [push.md](push.md).
 - Text-based AI and browser-local timers are now connected; see live-features.md.
