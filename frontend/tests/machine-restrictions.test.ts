@@ -15,6 +15,15 @@ async function setup(number=12) {
  return {S,m};
 }
 describe('machine page restrictions with live data',()=>{
+ it.each([false,true])('shows one care-label reminder instead of the old AI heading (special care=%s)',async(airDry)=>{
+  const {m}=await setup();
+  const {SuggestionDetails}=await import('../src/student/Tips');
+  const html=renderToStaticMarkup(createElement(SuggestionDetails,{m,res:{ai:true,set:{heat:'cold',extra:0},why:airDry?'This wool needs hand care.':'Cold water suits this load.',faster:null,steps:['Separate the clothes.','Use suitable detergent.'],hang:airDry?'Reshape and lay flat.':null,airDry}}));
+  expect(html.match(/Reminder: follow the clothing care label and machine instructions\./g)).toHaveLength(1);
+  expect(html).not.toContain('Check the care label');expect(html).not.toContain('General guidance · follow the clothing care label');
+  expect(html).not.toContain('Air dry these items');expect(html).toContain(airDry?'Skip this machine':'Cold wash');
+  expect(html).toContain(airDry?'Special care · no machine timer':'Use this setting · choose timer duration');
+ });
  it('keeps AI accessible and explains a broken machine timer restriction',async()=>{
   const {m}=await setup();m.status='out';
   const {MachinePage}=await import('../src/student/MachinePage');

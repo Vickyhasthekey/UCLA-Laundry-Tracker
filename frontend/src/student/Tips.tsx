@@ -7,6 +7,7 @@ import { byId, canStart, handParts, mName, rowFor, settingText, shortSetting } f
 import { tips, type Tips } from '../lib/tips';
 import * as A from '../lib/actions';
 import { Screen } from './Screen';
+import type { Machine } from '../types';
 
 const EMPTY_CLOTHES: string[] = [];
 const CLOTHES = ['Jeans', 'Hoodies', 'Gym clothes', 'Towels', 'Sheets', 'Sweaters', 'Delicates', 'Dark colors'];
@@ -49,9 +50,13 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
   );
   if (error) return <Screen>{head}<p role="alert" className="px24">{error}</p><div className="px mt16"><Btn onClick={back}>Back to clothes details</Btn></div></Screen>;
   if (!res) return <Screen>{head}<div className="thinking"><span className="dotpulse" />Working out the best setting…</div></Screen>;
+  return <Screen pb={40}>{head}<SuggestionDetails m={m} res={res} /></Screen>;
+}
+
+export function SuggestionDetails({ m, res }: { m: Machine; res: Tips }) {
   const [main, circ] = handParts(m.kind, res.set), row = rowFor(m, res.set.heat), fr = res.faster && rowFor(m, res.faster.heat);
   return (
-    <Screen pb={40}>{head}
+    <>
       <div className="px mt12"><HandNote main={m.live && res.airDry ? 'Skip this machine' : main} circ={m.live && res.airDry ? 'Special care needed' : circ} note={m.live ? 'Suggested care for your load' : row && row.d ? `worked ${row.n} of ${row.d} times here` : 'few reports yet'} /></div>
       <p className="body px24">{res.why}</p>
       {res.faster ? <div className="px"><div className="card fast"><span><em>Faster</em><b>{settingText(m.kind, res.faster)}</b></span><span className="fr"><b>{fr && fr.d ? `${fr.n}/${fr.d}` : ''}</b><em className="coral-t">{res.faster.caveat}</em></span></div></div> : null}
@@ -63,6 +68,6 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
         <Btn icon="timer" full disabled={!canStart(m) || !!res.airDry} onClick={() => A.chooseSuggestedSetting(m, res.set)}>{res.airDry ? 'Special care · no machine timer' : !canStart(m) ? 'Timer unavailable for this machine' : m.live ? 'Use this setting · choose timer duration' : `Start timer · ${shortSetting(m.kind, res.set)}`}</Btn>
         <Btn kind="grey" full onClick={back}>Ask about other clothes</Btn>
       </div>
-    </Screen>
+    </>
   );
 }
