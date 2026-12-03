@@ -36,6 +36,11 @@ test('AI output is validated and has no invented student evidence',()=>{
  for(const bad of [{...answer,setting:'boiling'},{...answer,beforeYouStart:[{}]},{...answer,airDry:'false'}])assert.throws(()=>validateTips(JSON.stringify(bad),'washer'));
  assert.throws(()=>validateTips('not json','washer'));
 });
+test('no-machine dryer advice cannot include a heat setting',()=>{
+ for(const setting of ['low','medium','high'])assert.throws(()=>validateTips(JSON.stringify({...answer,setting,airDry:true}),'dryer'));
+ assert.equal(validateTips(JSON.stringify({...answer,setting:'none',airDry:true,hangToDry:'Reshape wool and lay flat to dry.'}),'dryer').airDry,true);
+ assert.equal(validateTips(JSON.stringify({...answer,setting:'delicate',airDry:false,hangToDry:'Lay flat after washing.'}),'washer').airDry,false);
+});
 const app=(overrides={})=>createApp({machine:async()=>({type:'washer'}),consume:async()=>true,generate:async()=>answer,availability:async()=>({state:'not_configured',machines:{}}),...overrides});
 test('API requires device identity, validates JSON and recognizes machines',async()=>{
  const e=event();e.headers={};assert.equal((await app()(e)).statusCode,400);

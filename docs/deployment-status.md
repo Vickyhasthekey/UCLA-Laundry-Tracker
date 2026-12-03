@@ -1,5 +1,21 @@
 # Verified Member C deployment
 
+Latest December 2 update (evening, Pacific): differentiated clothing advice and
+the simplified care-label reminder are deployed to
+https://d155jtb0j4oz9c.cloudfront.net. CloudFormation reached `UPDATE_COMPLETE`.
+Live browser checks returned cold wash for gym shirts plus a cotton hoodie,
+medium dryer heat for tumble-dryable cotton towels, and no dryer timer for wool
+with reshaping/flat-drying instructions. Each response shows one care-label
+reminder below the advice. The frontend also includes the AI access, timer reset,
+and stale refresh-error fixes merged earlier.
+
+Validation: 100 reporting backend tests, 11 feature tests, 46 frontend tests,
+production builds, frontend lint, and all 22 live reporting checks passed.
+The deployment's follow-up seed command hit a temporary network error after the
+stack update; subsequent read-only preflight confirmed all 44 Hedrick machines
+exist with zero additions needed. Live reporting checks confirmed the original
+demo inventory is accessible, and their synthetic report was undone.
+
 Latest December 2 update: Hedrick Summit’s 44 map machines now use shared reports,
 Bedrock tips and personal timers. The layout/inventory remain demo data. See
 [Hedrick integration](hedrick-integration.md).
