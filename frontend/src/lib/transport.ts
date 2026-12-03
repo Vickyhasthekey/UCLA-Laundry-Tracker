@@ -28,9 +28,9 @@ export function deviceId(): string {
 let sessionDevice: string | undefined;
 
 // ---------- requests ----------
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
   if (!apiEnabled) throw new ApiError(0, 'No server is set up for this build.');
-  const headers: Record<string, string> = { 'X-Device-Id': deviceId() };
+  const headers: Record<string, string> = { 'X-Device-Id': deviceId(), ...extra };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res: Response;
   try {

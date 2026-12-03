@@ -18,7 +18,6 @@ export function viewRoom(id: string) { S.viewRoom = id; UI.sheet = null; UI.app.
 export function togglePref(k: 'cycleDone' | 'fixed') { S.prefs[k] = !S.prefs[k]; live.saveDevice(); emit(); }
 
 /** Presentation-only control; never changes machine inventory or API behavior. */
-export function toggleDemoNotice() { S.demoNotice = !S.demoNotice; emit(); persistState(); }
 
 // ---------- timers ----------
 export async function startLoad(m: Machine, setting: Setting, durationMinutes?: number) {

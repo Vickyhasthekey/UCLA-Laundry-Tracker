@@ -10,6 +10,7 @@ import { fetchAvailability } from './availability';
 import { API_BASE } from './transport';
 import { canonicalCode, canonicalRoom, HEDRICK_ROOM } from './hedrick-layout';
 import { isOwnReport } from './reporting-adapter';
+import { roomLayout, type RoomLayout } from './staff';
 
 const STATUS: Record<MachineStatus, Status> = { working: 'working', unknown: 'unknown', caution: 'caution', unconfirmed: 'unconfirmed', under_review: 'review', out_of_order: 'out' };
 
@@ -37,11 +38,34 @@ function fromSummary(a: MachineSummary, roomId: string, prev?: Machine): Machine
     issue: a.topReason ? { text: REASON_TEXT[a.topReason], count: Math.max(1, a.openReports), since: prev?.issue?.since ?? now() } : null,
     note: prev?.note || '', loads2w: prev?.loads2w ?? 0, updatedAt: prev?.updatedAt ?? now(), openReportId: prev?.openReportId,
     backendReason: prev?.backendReason, availability: prev?.availability, availabilityAt: prev?.availabilityAt, availabilityState: prev?.availabilityState,
-    sameMine: prev?.sameMine,
+    sameMine: prev?.sameMine, label: prev?.label, washId: prev?.washId, spot: prev?.spot, staffStatus: prev?.staffStatus, verified: prev?.verified,
   };
-  keepMine(m, prev);
+  if (prev?.label) { m.num = prev.num; m.kind = prev.kind; }
+  keepMine(m, prev); staffWins(m);
   return m;
 }
+
+const STAFF: Record<string, Status> = { working: 'working', under_review: 'review', out_of_order: 'out' };
+/** A status set by staff wins over the one computed from student reports. */
+function staffWins(m: Machine) { if (m.staffStatus && STAFF[m.staffStatus]) { m.status = STAFF[m.staffStatus]; m.endsAt = m.mine ? m.endsAt : null; } }
+
+/** Inventory and floor plan from the staff layout API: numbers, types, positions, WASH IDs, staff status. */
+export function applyLayout(roomId: string, layout: RoomLayout | null) {
+  const r = S.liveRooms.find(x => x.id === roomId);
+  if (r) { r.plan = layout?.floorPlan || null; r.hasMap = !!layout?.floorPlan; r.verified = layout?.verified ?? false; }
+  if (!layout) return;
+  const byCode = new Map(layout.machines.map(x => [x.code, x]));
+  for (const m of S.machines) {
+    const x = m.live && m.room === roomId ? byCode.get(m.id) : undefined; if (!x) continue;
+    Object.assign(m, { num: x.number ?? m.num, kind: x.type, label: x.label, loc: x.location || 'Spot in the room not added yet', stack: x.stack, washId: x.washId,
+      spot: x.spot, staffStatus: x.staffStatus, note: x.staffNote || '', verified: x.verified });
+    staffWins(m);
+  }
+}
+/** A room without a layout (or a malformed answer) still works: no map, locations "not added yet". */
+const layoutOf = (roomId: string) => roomLayout(roomId)
+  .then(l => l && Array.isArray(l.machines) && (l.floorPlan === null || (typeof l.floorPlan === 'object' && Array.isArray(l.floorPlan.labels))) ? l : null)
+  .catch(() => null);
 
 function toReport(r: RecentReport, kind: Kind): MachineReport {
   const set = r.setting ? shortSetting(kind, { heat: r.setting, extra: kind === 'dryer' ? r.extraMin || 0 : 0 }) : '';
@@ -56,7 +80,7 @@ function applyDetail(m: Machine, d: MachineDetail) {
   m.backendReason = d.backendReason;
   const status = statusOf(d.status, d.inUseUntil);
   m.status = status.status; if (!m.mine) m.endsAt = status.endsAt;
-  m.loc = d.location || m.loc; m.stack = d.stackLabel || null; m.note = d.staffNote || '';
+  m.loc = d.location || m.loc; m.stack = d.stackLabel || m.stack; m.note = d.staffNote || m.note;
   m.rows = HEAT_ORDER[m.kind].map(heat => {
     const st = d.settings.find(x => x.setting === heat);
     return { heat, extra: m.kind === 'dryer' ? st?.extraMin ?? 0 : st?.extraRinse ?? 0, n: st?.worked ?? 0, d: st?.loads ?? 0 };
@@ -65,6 +89,7 @@ function applyDetail(m: Machine, d: MachineDetail) {
   m.history = d.history.map(h => ({ date: h.date, marks: Object.fromEntries(Object.entries(h.bySetting).map(([k, v]) => [k, v === 'worked' ? 'w' : 'p'])) }));
   m.issue = d.topReason ? { text: REASON_TEXT[d.topReason], count: Math.max(1, d.openReports), since: Date.parse(d.lastReportAt || d.statusUpdatedAt) || now() } : null;
   m.openReportId = d.openReportId; m.loads2w = d.samples; m.updatedAt = Date.parse(d.statusUpdatedAt) || now(); m.detailed = true;
+  staffWins(m);
 }
 
 function setLive(state: UIState['live']['state'], error?: string) { UI.live = { state, error, machines: S.machines.filter(m => m.live).length }; }
@@ -83,17 +108,18 @@ export async function syncLive() {
     const previousSource = S.source;
     const rooms = await api.rooms();
     const details = [];
-    for (const r of rooms) details.push(await api.room(r.id)); // one at a time: the API is throttled
+    const layouts = new Map<string, RoomLayout | null>();
+    for (const r of rooms) { details.push(await api.room(r.id)); layouts.set(r.id, await layoutOf(r.id)); } // one at a time: the API is throttled
     const prev = new Map(S.machines.filter(m => m.live).map(m => [m.id, m]));
     S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id))));
-    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, hasMap: d.hasMap, live: true }));
+    S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, live: true }));
+    for (const d of details) applyLayout(d.id, layouts.get(d.id) ?? null);
     S.source = 'live';
     if (S.liveRooms.some(r => r.id === HEDRICK_ROOM)) {
-      if (previousSource !== 'live' || ['r-demo','map-demo-hedrick-summit'].includes(S.viewRoom)) S.view = 'map';
-      if (['r-demo','map-demo-hedrick-summit'].includes(S.viewRoom)) S.viewRoom = HEDRICK_ROOM;
-      if (S.home && ['r-demo','map-demo-hedrick-summit'].includes(S.home)) S.home = HEDRICK_ROOM;
+      if (previousSource !== 'live' || S.viewRoom === 'map-demo-hedrick-summit') S.view = 'map';
+      S.viewRoom = canonicalRoom(S.viewRoom);
+      if (S.home) S.home = canonicalRoom(S.home);
       UI.web.room = canonicalRoom(UI.web.room);
-      if (UI.web.room === 'r-demo') UI.web.room = HEDRICK_ROOM;
       if (S.webHome) S.webHome = canonicalRoom(S.webHome);
     }
     if (!S.liveRooms.some(r => r.id === S.viewRoom) && S.liveRooms[0]) S.viewRoom = S.liveRooms[0].id;
@@ -126,9 +152,10 @@ export async function refreshAvailability(roomId: string) {
 export async function refreshRoom(roomId: string) {
   if (S.source !== 'live') return;
   try {
-    const d = await api.room(roomId);
+    const [d, layout] = await Promise.all([api.room(roomId), layoutOf(roomId)]);
     const prev = new Map(S.machines.filter(m => m.live && m.room === roomId).map(m => [m.id, m]));
     S.machines = [...S.machines.filter(m => m.room !== roomId), ...d.machines.map(a => fromSummary(a, roomId, prev.get(a.id)))];
+    applyLayout(roomId, layout);
     await refreshAvailability(roomId); UI.live.error = undefined; emit();
   } catch (error) { UI.live.error = 'Could not refresh room: ' + message(error); emit(); }
 }

@@ -1,0 +1,10 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { createApp } from './app.mjs';
+import { createStore } from './store.mjs';
+const region = process.env.AWS_REGION;
+if (region !== 'us-east-2') throw new Error('Staff API must run in the selected Region');
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({ region, maxAttempts: 2 }), { marshallOptions: { removeUndefinedValues: true } });
+const store = createStore({ db, tables: { rooms: process.env.ROOMS_TABLE, machines: process.env.MACHINES_TABLE, reports: process.env.REPORTS_TABLE } });
+const config = { authDomain: process.env.STAFF_AUTH_DOMAIN, clientId: process.env.STAFF_CLIENT_ID, region };
+export const handler = createApp({ store, config, log: entry => console.log(JSON.stringify(entry)) });

@@ -35,12 +35,12 @@ const INFO: Record<InfoTopic, [string, string]> = {
 };
 
 function WashSheet({ m }: { m?: Machine }) {
-  const demo = !!m && (!m.live || ['r-demo','hedrick-summit'].includes(m.room));
+  const demo = !!m && (!m.live || !m.verified);
   const text = m && !demo ? washText(m) : null;
   const open = async () => { const result = await openWash(text); if (result.opened && (!text || result.copied)) closeSheet(); toast(washToast(result, !!text)); };
   return <Sheet label="Report to WASH" onClose={closeSheet}>
     <h2 className="sh-title">Report to WASH</h2>
-    {demo ? <p className="body">This is a sample machine in demo inventory. Choose a verified real machine before requesting a repair.</p> : <>
+    {demo ? <p className="body">{m?.live ? 'This machine hasn’t been checked in the room yet, so its WASH details may be wrong. Staff can verify it on the admin page.' : 'This is a sample machine. Choose a real machine before requesting a repair.'}</p> : <>
       <p className="body">WASH’s form asks for the 6-digit ID on the real machine’s sticker and your contact details. We open the form and copy the details below for you to review and paste. Nothing is submitted automatically.</p>
       {text ? <pre className="washbox">{text}</pre> : <p className="body">Open a machine’s page first to include its details.</p>}
       <Btn full icon="arrow-up-right" onClick={open}>{text ? 'Copy and open WASH’s form' : 'Open WASH’s form'}</Btn>

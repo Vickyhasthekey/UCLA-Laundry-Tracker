@@ -7,7 +7,6 @@ import { HandNote, History, WhatWorked } from '../components/MachineInfo';
 import { EXTRAS, HEATS } from '../data/sample';
 import { ago, bestRow, byId, canStart, handParts, mName, room, sentence, shortSetting } from '../lib/machines';
 import { refreshAvailability, refreshMachine, live as liveApi } from '../lib/live';
-import { inventoryView } from '../lib/demo-inventory';
 import { availabilityText } from '../lib/availability';
 import * as A from '../lib/actions';
 import { Screen } from './Screen';
@@ -78,8 +77,8 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   if (!m) return <Screen><div className="topbar"><IconBtn icon="chevron-left" label="Back" onClick={back} /></div><p className="px24">This machine isn’t here anymore.</p></Screen>;
   const baseMinutes = Number(minutes), extraMinutes = m.kind === 'dryer' ? set.extra : 0;
   const totalMinutes = Number.isInteger(baseMinutes) && baseMinutes >= 1 && baseMinutes <= 180 ? baseMinutes + extraMinutes : null;
-  const displayed = inventoryView(m);
-  const [lead, rest] = sentence(displayed), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
+
+  const [lead, rest] = sentence(m), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
   const doneLoad = S.loads.find(l => l.machineId === id && l.done);
   const [main, circ] = handParts(m.kind, best), total = m.rows.reduce((t, r) => t + r.d, 0);
   const notify = () => web ? sheet('getApp') : A.toggleWatch(m);
@@ -96,7 +95,7 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
       <div className="sec-head"><h3>{live ? 'Choose a setting:' : 'Best setting:'}</h3><span className="sm muted">{live ? 'Not a recommendation' : `${total} reports`}</span></div>
       <p className="sm muted px8">{live ? 'Check the machine and clothing care labels' : 'Most loads'}</p>
       <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Use Clothes tips for AI guidance; check the care label first' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />
-      {live && !startable && !m.mine ? <p className="sm px24">Personal timer unavailable: {m.availability === 'in_use' ? 'WASH marks this machine as in use.' : m.availability === 'out_of_service' ? 'WASH marks this machine as out of service.' : m.status === 'out' ? 'shared reports mark this machine as out of order.' : 'this machine is in use.'} {displayed.demoInventory ? 'Demo colors do not change its shared status. ' : ''}You can still get AI clothing tips.</p> : null}
+      {live && !startable && !m.mine ? <p className="sm px24">Personal timer unavailable: {m.availability === 'in_use' ? 'WASH marks this machine as in use.' : m.availability === 'out_of_service' ? 'WASH marks this machine as out of service.' : m.status === 'out' ? 'shared reports mark this machine as out of order.' : 'this machine is in use.'}You can still get AI clothing tips.</p> : null}
       {startable && live ? <div className="px24 mt16"><label htmlFor="timer-duration"><b>{m.kind === 'dryer' ? 'Base cycle time (minutes)' : 'Timer duration (minutes)'}</b></label><input id="timer-duration" type="number" min="1" max="180" step="1" value={minutes} onChange={e => setMinutes(e.target.value)} style={{ width: '100%', padding: 12, marginTop: 8, borderRadius: 12, border: '1px solid #aaa', font: 'inherit' }} /><p className="sm muted">{m.kind === 'dryer' ? 'Enter the base cycle time shown on your machine. Extra minutes selected below are added automatically.' : 'Enter the cycle time shown on your machine. Saved in this browser.'}</p>{totalMinutes !== null ? <p className="sm"><b>Total timer: {totalMinutes} min</b>{extraMinutes ? ` (${baseMinutes} + ${extraMinutes} extra)` : null}</p> : null}</div> : null}
       {startable ? <Dial personal={live} kind={m.kind} set={set} onSet={setSet} onStart={() => { if (S.preset) delete S.preset[id]; A.startLoad(m, set, live ? Number(minutes) : undefined); }} /> : null}
       <WhatWorked m={m} />
@@ -115,10 +114,9 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
         <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{R.name}</span></div>
         <IconBtn icon="pin" label="Show on map" onClick={() => mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
       </div>
-      <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={displayed} /></div>
+      <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={m} /></div>
       <div className="loc">{I('pin', 16)}<span>{m.loc}</span></div>
       <p className="status"><b>{lead}</b> {rest}</p>
-      {displayed.demoInventory ? <DemoNote>Demo inventory colors are on. Reports and AI suggestions stay connected.</DemoNote> : null}
       {!m.live ? <DemoNote>Sample machines for the floor map. Reports and timers stay in this browser.</DemoNote> : null}
       {live ? <div className="px24"><button className="link" onClick={() => refreshMachine(id)}>Refresh reports</button><p className="sm"><b>WASH availability: {availabilityText(m.availability)}</b>{m.availabilityAt ? ` · checked ${new Date(m.availabilityAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : m.availabilityState === 'not_configured' ? ' · room code not added yet' : ' · could not retrieve live status'}</p>{m.mine ? <p className="sm">Your personal timer does not change this machine’s reported status.</p> : null}{UI.live.error ? <p role="alert">{UI.live.error}</p> : null}</div> : null}
       {!live && m.status === 'caution' ? <button type="button" className="caret" disabled={!!m.sameMine} onClick={() => A.sameHere(m)}><i />{m.sameMine ? 'Added your report. Thanks.' : 'Same here? Tap to add your report'}</button> : null}

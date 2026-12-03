@@ -1,0 +1,130 @@
+// DynamoDB access for the staff API. Attribute names match Grace's backend (backend/src/db/dynamodb.ts).
+import { GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+
+const conditionFailed = error => error?.name === 'ConditionalCheckFailedException';
+
+async function all(db, Command, input) {
+  const items = [];
+  let ExclusiveStartKey;
+  do {
+    const page = await db.send(new Command({ ...input, ExclusiveStartKey }));
+    items.push(...(page.Items ?? []));
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return items;
+}
+
+export function createStore({ db, tables }) {
+  const machineKey = m => ({ roomId: m.roomId, machineId: m.machineId });
+  const reportKey = r => ({ machineId: r.machineId, reportKey: r.reportKey });
+
+  async function update(input) {
+    try {
+      return (await db.send(new UpdateCommand({ ...input, ReturnValues: 'ALL_NEW' }))).Attributes;
+    } catch (error) {
+      if (conditionFailed(error)) return null;
+      throw error;
+    }
+  }
+
+  return {
+    async getRoom(roomId) {
+      return (await db.send(new GetCommand({ TableName: tables.rooms, Key: { roomId }, ConsistentRead: true }))).Item ?? null;
+    },
+
+    listMachines(roomId) {
+      return all(db, QueryCommand, {
+        TableName: tables.machines, KeyConditionExpression: 'roomId = :roomId',
+        ExpressionAttributeValues: { ':roomId': roomId }, ConsistentRead: true,
+      });
+    },
+
+    async findMachine(code) {
+      const result = await db.send(new QueryCommand({
+        TableName: tables.machines, IndexName: 'ByCode', KeyConditionExpression: '#code = :code',
+        ExpressionAttributeNames: { '#code': 'code' }, ExpressionAttributeValues: { ':code': code }, Limit: 2,
+      }));
+      if ((result.Items?.length ?? 0) > 1) throw new Error('Duplicate machine code');
+      const indexed = result.Items?.[0];
+      if (!indexed) return null;
+      const current = await db.send(new GetCommand({ TableName: tables.machines, Key: machineKey(indexed), ConsistentRead: true }));
+      return current.Item ?? null;
+    },
+
+    /** SET only; nulls are stored as NULL (not removed) so the seed's if_not_exists never restores them. */
+    updateMachine(machine, set) {
+      const names = {}, values = {};
+      const parts = Object.entries(set).map(([key, value], i) => {
+        names['#f' + i] = key;
+        values[':v' + i] = value;
+        return `#f${i} = :v${i}`;
+      });
+      return update({
+        TableName: tables.machines, Key: machineKey(machine),
+        UpdateExpression: 'SET ' + parts.join(', '), ConditionExpression: 'attribute_exists(machineId)',
+        ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+      });
+    },
+
+    /** Clears the staff override and bumps reportVersion so the reporting API recomputes status. */
+    markMachineFixed(machine, at) {
+      return update({
+        TableName: tables.machines, Key: machineKey(machine),
+        UpdateExpression: 'SET staffStatus = :null, staffNote = :null, staffUpdatedAt = :at ADD reportVersion :one',
+        ConditionExpression: 'attribute_exists(machineId)',
+        ExpressionAttributeValues: { ':null': null, ':at': at, ':one': 1 },
+      });
+    },
+
+    async putMachine(item) {
+      try {
+        await db.send(new PutCommand({ TableName: tables.machines, Item: item, ConditionExpression: 'attribute_not_exists(machineId)' }));
+        return true;
+      } catch (error) {
+        if (conditionFailed(error)) return false;
+        throw error;
+      }
+    },
+
+    listReportsSince(since) {
+      return all(db, ScanCommand, {
+        TableName: tables.reports, FilterExpression: 'createdAt >= :since',
+        ExpressionAttributeValues: { ':since': since },
+      });
+    },
+
+    /** ByReportId projects ALL attributes, so the index item is enough to address the base item. */
+    async findReport(id) {
+      const result = await db.send(new QueryCommand({
+        TableName: tables.reports, IndexName: 'ByReportId', KeyConditionExpression: 'reportId = :id',
+        ExpressionAttributeValues: { ':id': id }, Limit: 1,
+      }));
+      return result.Items?.[0] ?? null;
+    },
+
+    setReportAdminStatus(report, status) {
+      return update({
+        TableName: tables.reports, Key: reportKey(report),
+        UpdateExpression: 'SET adminStatus = :status', ConditionExpression: 'attribute_exists(reportKey)',
+        ExpressionAttributeValues: { ':status': status },
+      });
+    },
+
+    listMachineReports(machineId) {
+      return all(db, QueryCommand, {
+        TableName: tables.reports, KeyConditionExpression: 'machineId = :id',
+        ExpressionAttributeValues: { ':id': machineId }, ConsistentRead: true,
+      });
+    },
+
+    /** Returns false when the report was already undone (for example by the student) in the meantime. */
+    async resolveReport(report, at) {
+      return Boolean(await update({
+        TableName: tables.reports, Key: reportKey(report),
+        UpdateExpression: 'SET undoneAt = :at, resolvedBy = :staff, adminStatus = :fixed',
+        ConditionExpression: 'attribute_exists(reportKey) AND attribute_not_exists(undoneAt)',
+        ExpressionAttributeValues: { ':at': at, ':staff': 'staff', ':fixed': 'fixed' },
+      }));
+    },
+  };
+}

@@ -40,10 +40,14 @@ export interface Machine {
   code: string;
   label?: string;
   washId?: string | null;
+  /** Where the machine sits on its room's floor plan (from the staff layout API). */
+  spot?: import('./lib/staff').Spot | null;
+  /** Set by staff; wins over the report-based status. */
+  staffStatus?: import('./lib/staff').StaffStatus | null;
+  /** False until staff confirm number, type and position in the real room. */
+  verified?: boolean;
   /** True when the machine came from the API rather than the sample data. */
   live?: boolean;
-  /** Render-only sample condition; never written back to inventory. */
-  demoInventory?: boolean;
   status: Status;
   loc: string;
   stack: string | null;
@@ -73,7 +77,7 @@ export interface Machine {
   detailed?: boolean;
 }
 
-export interface Room { id: string; name: string; slug: string; hasMap?: boolean; live?: boolean; demo?: boolean }
+export interface Room { id: string; name: string; slug: string; hasMap?: boolean; live?: boolean; demo?: boolean; plan?: import('./lib/staff').FloorPlan | null; verified?: boolean }
 
 export interface LoadPrefs { need: string; thick: string; fabric: string; full: string; colors: string; avoid: boolean }
 

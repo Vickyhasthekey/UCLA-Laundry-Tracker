@@ -106,6 +106,36 @@ CORS allows only the selected website origin plus content-type/X-Device-Id and
 GET/POST/DELETE/OPTIONS. To test localhost, deploy AllowedOrigin=http://localhost:5173
 temporarily, then restore the hosted origin. CORS is not authentication.
 
+## Staff sign-in
+
+The reporting stack (`laundry-reporting-dev`) includes the staff API from
+`docs/staff-api.md` (`infra/staff/`) and a Cognito user pool for staff. Deploy it with:
+
+```sh
+uv run --with boto3 --with 'botocore[crt]' --with pyyaml infra/reporting.py --deploy
+```
+
+Every `/admin/*` route needs a Cognito ID token from that pool; API Gateway checks it
+before the Lambda runs. There is no self sign-up, so create each staff account by hand,
+using the `StaffUserPoolId` stack output (also in `infra/reporting-state.json`):
+
+```sh
+aws cognito-idp admin-create-user --user-pool-id <StaffUserPoolId output> \
+  --username <email> --user-attributes Name=email,Value=<email> Name=email_verified,Value=true \
+  --profile laundry-dev --region us-east-2
+```
+
+Cognito emails a temporary password (valid 7 days). The first sign-in on `/admin`
+asks for a new one (at least 12 characters). The hosted sign-in page is the
+`StaffAuthDomain` output; allowed return URLs are the CloudFront site's `/admin`
+and `http://localhost:5175/admin` / `http://localhost:5177/admin` for local dev.
+To remove access: `aws cognito-idp admin-disable-user --user-pool-id <id> --username <email> --profile laundry-dev --region us-east-2`.
+
+Redeploys run `infra/seed_hedrick.py`, which only fills layout fields that are
+missing, so staff edits to machines (type, label, number, position, notes) are kept.
+Staff changes are logged to the `Staff` function's log group (seven-day retention)
+with the staff email, route and target, never request bodies.
+
 ## Verification
 
 - SAM lint: `sam validate --lint -t infra/template.yaml --region us-east-2 --profile laundry-dev`.

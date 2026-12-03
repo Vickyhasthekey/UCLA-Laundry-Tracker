@@ -1,10 +1,10 @@
 // Shell: the demo bar, routing between the three views, the live clock and deep links.
-//   #app (default)  student app in a phone frame
-//   #web            the website a QR sticker opens
-//   #admin          staff site
-//   /m/:code        QR sticker for one machine (add ?r=1 to open the report form)
-//   /:room          QR sticker for a room, e.g. /hedrick
-//   ?solo           just the app: no demo bar, phone frame or guide (works with any of the above)
+//   /               the student app, full screen (what students use)
+//   /m/:code        QR sticker for one machine, full screen (add ?r=1 to open the report form)
+//   /:room          QR sticker for a room, full screen, e.g. /hedrick-summit
+//   /admin          staff site (local preview)
+//   /demo           the demo page: demo bar, phone frame and guide, with tabs
+//                   #app (default) student app, #web the QR website, #admin staff site
 import { useEffect, useLayoutEffect } from 'react';
 import { S, UI, emit, now, resetAll, banner, useStore, toast } from './store';
 import { I } from './components/ui';
@@ -48,6 +48,7 @@ function deepLink(): boolean {
     return true;
   }
   const slug = path.split('/').filter(Boolean)[0];
+  if (slug === 'demo' || slug === 'admin') return true; // pages, not rooms
   const r = slug && allRooms().find(x => x.slug === canonicalRoom(slug));
   if (r) { UI.surface = 'web'; UI.web.room = r.id; UI.web.stack = []; }
   return !slug || !!r;
@@ -55,11 +56,14 @@ function deepLink(): boolean {
 
 function route() {
   const h = location.hash.replace('#', '');
-  UI.surface = (h === 'web' || h === 'admin' ? h : 'app') as Surface;
+  UI.surface = (ADMIN ? 'admin' : h === 'web' || h === 'admin' ? h : 'app') as Surface;
   UI.sheet = null; UI.pop = null; UI.modal = null; emit();
 }
 
-const SOLO = new URLSearchParams(location.search).has('solo');
+// Only /demo shows the demo bar, phone frame and guide; every other address is the app itself.
+const PATH = location.pathname.replace(/\/+$/, '');
+const DEMO = PATH === '/demo', ADMIN = PATH === '/admin';
+const SOLO = !DEMO;
 
 initAppearance();
 
@@ -93,7 +97,7 @@ export default function App() {
   useStore();
   useEffect(() => {
     const pending = !deepLink();
-    if (location.hash) route(); else emit();
+    if (location.hash || ADMIN) route(); else emit();
     window.addEventListener('hashchange', route);
     window.addEventListener('resize', fit);
     const timer = setInterval(tick, 1000);
@@ -104,8 +108,11 @@ export default function App() {
   useLayoutEffect(fit);
 
   const sf = UI.surface, running = S.loads.filter(l => !l.done).length;
-  if (apiEnabled && UI.live.state !== 'ok') return <main className="stage"><div className="phone-wrap"><div className="phone"><Screen dark><h1 className="title48 light">UCLA<br />Laundry Tracker</h1><div className="px24">{UI.live.state === 'error' ? <><p role="alert">{UI.live.error}</p><button className="btn b-yellow" onClick={() => syncLive()}>Retry connection</button></> : <p role="status">Loading laundry rooms…</p>}</div></Screen></div></div></main>;
-  if (SOLO) return sf === 'admin' ? <Admin /> : (
+  if (apiEnabled && UI.live.state !== 'ok') {
+    const loading = <div className="phone"><Screen dark><h1 className="title48 light">UCLA<br />Laundry Tracker</h1><div className="px24">{UI.live.state === 'error' ? <><p role="alert">{UI.live.error}</p><button className="btn b-yellow" onClick={() => syncLive()}>Retry connection</button></> : <p role="status">Loading laundry rooms…</p>}</div></Screen></div>;
+    return SOLO ? <main className="solo">{loading}</main> : <main className="stage"><div className="phone-wrap">{loading}</div></main>;
+  }
+  if (SOLO) return sf === 'admin' ? <>{apiEnabled ? null : <p className="px24 admin-note">Sample data: staff actions stay in this browser.</p>}<Admin /></> : (
     <main className="solo"><div className={'phone' + (sf === 'web' ? ' web' : '')}>{sf === 'web' ? <WebPhone /> : <AppPhone />}</div></main>
   );
   const views: [Surface, string, string][] = [['app', 'phone', 'Student app'], ['web', 'globe', 'QR website'], ['admin', 'monitor', 'Admin']];
@@ -127,7 +134,7 @@ export default function App() {
         </div>
       </header>
       <main className={'stage s-' + sf}>
-        {sf === 'admin' ? <><p className="px24">Local design preview only. Staff actions are not connected to the backend.</p><Admin /></> : (
+        {sf === 'admin' ? <>{apiEnabled ? null : <p className="px24">Sample data: staff actions stay in this browser.</p>}<Admin /></> : (
           <>
             <div className="phone-wrap"><div className={'phone' + (sf === 'web' ? ' web' : '')}>{sf === 'web' ? <WebPhone /> : <AppPhone />}</div></div>
             <Guide sf={sf} />

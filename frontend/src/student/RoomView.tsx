@@ -1,11 +1,10 @@
 // Room screen: shared by the app (Room tab) and the QR website.
 import { useEffect, useState } from 'react';
 import { S, UI, emit, go, sheet, toast } from '../store';
-import { Btn, Chip, DemoNote, I, Tile } from '../components/ui';
+import { Btn, Chip, I, Tile } from '../components/ui';
 import { FloorMap } from '../components/FloorMap';
 import { canStart, counts, isWorking, lower, mName, room, rowFor, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
-import { demoInventoryEnabled, inventoryView } from '../lib/demo-inventory';
 import { refreshRoom } from '../lib/live';
 import { Screen } from './Screen';
 import type { Kind, LoadPrefs, Machine, Row, Setting } from '../types';
@@ -29,13 +28,12 @@ function YourLoad({ rid }: { rid: string }) {
 }
 
 function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open: (m: Machine) => void }) {
-  const preview = demoInventoryEnabled(rid);
   const kind = S.kindTab, cw = counts(rid, 'washer'), cd = counts(rid, 'dryer'), c = kind === 'washer' ? cw : cd;
   if (view === 'map') return (
     <>
       <div className="sum2 px">
-        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{(S.source === 'live' && !preview) ? `${cw.total} total` : `${cw.free} free`}</b><em>{cw.working}/{cw.total} {(S.source === 'live' && !preview) ? 'reported working' : 'working'}</em></button>
-        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{(S.source === 'live' && !preview) ? `${cd.total} total` : `${cd.free} free`}</b><em>{cd.working}/{cd.total} {(S.source === 'live' && !preview) ? 'reported working' : 'working'}</em></button>
+        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{S.source === 'live' ? `${cw.total} total` : `${cw.free} free`}</b><em>{cw.working}/{cw.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
+        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{S.source === 'live' ? `${cd.total} total` : `${cd.free} free`}</b><em>{cd.working}/{cd.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
       </div>
       <p className="hint px24">Tap a machine to open it</p>
       <div className="px"><div className="mapcard"><FloorMap roomId={rid} onPick={open} /></div></div>
@@ -45,11 +43,11 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
   return (
     <>
       <div className="pills px">
-        <Chip dark sel={kind === 'washer'} count={(S.source === 'live' && !preview) ? cw.total + ' total' : cw.free + ' free'} onClick={() => { S.kindTab = 'washer'; emit(); }}>Washers</Chip>
-        <Chip dark sel={kind === 'dryer'} count={(S.source === 'live' && !preview) ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
+        <Chip dark sel={kind === 'washer'} count={S.source === 'live' ? cw.total + ' total' : cw.free + ' free'} onClick={() => { S.kindTab = 'washer'; emit(); }}>Washers</Chip>
+        <Chip dark sel={kind === 'dryer'} count={S.source === 'live' ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
       </div>
-      <p className="sub px24">{c.working} of {c.total} {(S.source === 'live' && !preview) ? 'reported working' : 'working'}</p>
-      {(S.source === 'live' && !preview) && !room(rid).demo ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
+      <p className="sub px24">{c.working} of {c.total} {S.source === 'live' ? 'reported working' : 'working'}</p>
+      {S.source === 'live' && !room(rid).demo ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
       {ms.length ? <div className="grid px">{ms.map(m => <Tile key={m.id} m={m} onClick={() => open(m)} />)}</div>
         : <div className="px"><div className="empty dark">No {kind}s in this room yet.</div></div>}
     </>
@@ -74,7 +72,7 @@ function Picks({ rid, open }: { rid: string; open: (m: Machine) => void }) {
     .map(m => { const set = pickSetting(L, kind, m), r = rowFor(m, set.heat); return { m, set, r, score: r && r.d ? (r.n + 1) / (r.d + 2) + r.d / 200 : 0.2 }; })
     .sort((a, b) => b.score - a.score);
   const ORDER: Partial<Record<Machine['status'], number>> = { free: 0, working: 0, unknown: 1, unconfirmed: 1, caution: 2, review: 3 };
-  const rankLive = (kind: Kind): Pick[] => S.machines.filter(m => m.room === rid && m.kind === kind).map(inventoryView)
+  const rankLive = (kind: Kind): Pick[] => S.machines.filter(m => m.room === rid && m.kind === kind)
     .filter(m => canStart(m) && ORDER[m.status] !== undefined)
     .sort((a, b) => ORDER[a.status]! - ORDER[b.status]! || a.num - b.num)
     .map(m => ({ m, set: pickSetting(L, kind, m), score: 0 }));
@@ -85,7 +83,7 @@ function Picks({ rid, open }: { rid: string; open: (m: Machine) => void }) {
   const ids = new Set(picks.map(p => p.m.id));
   const others = S.machines.filter(m => m.room === rid && !ids.has(m.id)).sort((a, b) => a.kind === b.kind ? a.num - b.num : a.kind === 'washer' ? -1 : 1);
   // "No recent reports" isn't a problem: list only machines students reported trouble with.
-  const problems = S.machines.filter(m => m.room === rid).map(inventoryView).filter(m => !isWorking(m) && m.status !== 'unknown').sort((a, b) => a.num - b.num);
+  const problems = S.machines.filter(m => m.room === rid).filter(m => !isWorking(m) && m.status !== 'unknown').sort((a, b) => a.num - b.num);
   const probText = ([['dryer', 'Dryers'], ['washer', 'Washers']] as const).map(([k, w]) => { const l = problems.filter(m => m.kind === k).map(m => m.num); return l.length ? `${w} ${l.join(', ')}` : null; }).filter(Boolean).join(' · ') || 'None right now';
   const liveLine = (m: Machine) => m.status === 'free' || m.status === 'working' ? 'Reported working' : m.status === 'caution' ? `Caution${m.issue ? ' · ' + lower(m.issue.text) : ''}` : m.status === 'review' ? 'Under review' : 'No recent reports';
   const line = (p: Pick) => liveRoom ? liveLine(p.m) : p.r && p.r.d ? (p.m.kind === 'dryer' ? `${p.r.n} of ${p.r.d} dry first try` : `${p.r.n} of ${p.r.d} loads worked`) : 'Few reports yet';
@@ -136,7 +134,6 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         <div className="rtop">
           {web ? <span className="rlabel">Laundry room</span> : <button type="button" className="rlabel" onClick={() => sheet('rooms')}>{isHome ? 'Home room' : 'Laundry room'}{I('chevron-down', 16)}</button>}
           <div className="room-controls">
-          {R.hasMap && R.live ? <button type="button" className={'chip dark' + (S.demoNotice ? ' sel' : '')} aria-pressed={!!S.demoNotice} aria-controls="inventory-demo-notice" onClick={A.toggleDemoNotice}>Demo</button> : null}
           {R.live ? <button type="button" className={'rbtn' + (refreshing ? ' busy' : '')} aria-label={refreshing ? 'Refreshing room' : 'Refresh room'} title="Refresh room" disabled={refreshing} onClick={refresh}>{I('refresh', 20)}</button> : null}
           {R.hasMap ? (
             <div className="vtog" role="group" aria-label="View">
@@ -150,7 +147,6 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         {R.live && live.error ? <p className="sub live-note" role="alert">{live.error}</p> : null}
         {!isHome ? <div className="sethome"><Btn kind="grey" icon="home" small onClick={() => { if (web) { S.webHome = rid; toast('Saved in this browser'); } else A.setHome(rid); }}>Set as home</Btn></div> : null}
       </div>
-      {R.hasMap && R.live && S.demoNotice ? <div id="inventory-demo-notice" className="map-demo-notice" role="status"><DemoNote dark>Demo layout and inventory. Reports are shared; AI tips and personal timers are connected.</DemoNote></div> : null}
       <div className={fresh ? 'fresh' : undefined}>
         <YourLoad rid={rid} />
         {S.load && view === 'grid' ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}

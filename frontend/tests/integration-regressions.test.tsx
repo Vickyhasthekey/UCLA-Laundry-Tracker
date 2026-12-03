@@ -75,25 +75,43 @@ describe('reviewed frontend regressions stay fixed',()=>{
  });
 });
 describe('selective teammate contributions',()=>{
- it('connects the Hedrick map to API machines without adding a separate local room',async()=>{
+ it('builds the Hedrick map, positions and staff status from the layout API',async()=>{
   const {S}=await setup();
   const machines=Array.from({length:44},(_,i)=>{const n=i+1;return {...machine,roomId:'hedrick-summit',code:`hs-${n}`,label:`${n<=40 && n%2===0 ? 'Washer' : 'Dryer'} ${n}`,type:n<=40 && n%2===0 ? 'washer' : 'dryer',status:'unknown'};});
-  fetchMock.mockImplementation((url:string)=>Promise.resolve(new Response(JSON.stringify(url.endsWith('/machines') ? {machines:url.includes('/r-demo/') ? [] : machines} : url.endsWith('/rooms') ? {rooms:[{roomId:'r-demo',hall:'Demo Hall',name:'Laundry Room'},{roomId:'hedrick-summit',hall:'Hedrick Summit',name:'Laundry Room'}]} : {machine:machines[11],recentReports:[]}))));
+  const plan={width:330,height:360,labels:[{text:'Folding',x:22,y:6,w:80}],aisles:[{text:'Aisle 1',x:61,y:46}],outlines:[],door:{x:8,y:314}};
+  const layout={roomId:'hedrick-summit',verified:false,floorPlan:plan,machines:machines.map((m,i)=>({code:m.code,number:i+1,type:m.type,label:m.label,location:'Aisle 1 · left wall',stack:`Stack ${i+1}`,spot:{x:8,y:58+i},washId:i===12?'IKW644':null,
+    staffStatus:i===6?'out_of_order':null,staffNote:i===6?'Technician coming Thursday':null,verified:i===12}))};
+  layout.machines[12]={...layout.machines[12],type:'washer',label:'Washer 13'}; // staff corrected it
+  fetchMock.mockImplementation((url:string)=>Promise.resolve(new Response(JSON.stringify(
+    url.endsWith('/hedrick-summit/layout') ? layout : url.endsWith('/r-demo/layout') ? {roomId:'r-demo',verified:false,floorPlan:null,machines:[]}
+    : url.endsWith('/machines') ? {machines:url.includes('/r-demo/') ? [] : machines} : url.endsWith('/rooms') ? {rooms:[{roomId:'r-demo',hall:'Demo Hall',name:'Laundry Room'},{roomId:'hedrick-summit',hall:'Hedrick Summit',name:'Laundry Room'}]} : {machine:machines[11],recentReports:[]}))));
   const {syncLive}=await import('../src/lib/live');await syncLive();
-  expect(S.liveRooms.map(r=>r.id)).toEqual(['hedrick-summit','r-demo']);expect(S.liveRooms[0].hasMap).toBe(true);expect(S.viewRoom).toBe('hedrick-summit');
-  expect(S.machines).toHaveLength(44);expect(S.machines.every(m=>m.live&&m.status==='unknown'&&m.reports.length===0)).toBe(true);
-  const {reportingAdapter}=await import('../src/lib/reporting-adapter');const detail=await reportingAdapter.machine('hs-12');
-  expect(detail.location).toContain('Aisle');expect(detail.stackLabel).toContain('11/12');expect(detail.settings).toEqual([]);
+  expect(S.liveRooms.map(r=>r.id)).toEqual(['hedrick-summit','r-demo']);
+  expect(S.liveRooms[0]).toMatchObject({hasMap:true,verified:false});expect(S.liveRooms[0].plan).toEqual(plan);expect(S.liveRooms[1].hasMap).toBe(false);
+  expect(S.viewRoom).toBe('hedrick-summit');expect(S.machines).toHaveLength(44);
+  const m13=S.machines.find(m=>m.id==='hs-13')!;expect(m13).toMatchObject({kind:'washer',num:13,washId:'IKW644',verified:true,loc:'Aisle 1 · left wall',spot:{x:8,y:70}});
+  const m7=S.machines.find(m=>m.id==='hs-7')!;expect(m7.status).toBe('out');expect(m7.note).toBe('Technician coming Thursday');
+  const {refreshMachine}=await import('../src/lib/live');await refreshMachine('hs-7');
+  expect(S.machines.find(m=>m.id==='hs-7')!.status).toBe('out'); // staff status survives a report refresh
+  const {planFor}=await import('../src/lib/floorplan');expect(planFor('hedrick-summit')!.spot(m13)).toEqual({x:8,y:70});expect(planFor('r-demo')).toBe(null);
  });
- it('keeps old map links working without importing fake reports',async()=>{
-  const {canonicalCode,canonicalRoom,hedrickLayout}=await import('../src/lib/hedrick-layout');
-  expect(canonicalCode('map-demo-hs-12')).toBe('hs-12');expect(canonicalRoom('map-demo-hedrick-summit')).toBe('hedrick-summit');
-  expect(hedrickLayout('hs-12','hedrick-summit')).not.toBe(null);expect(hedrickLayout('hs-99','hedrick-summit')).toBe(null);expect(hedrickLayout('hs-12','other-room')).toBe(null);
+ it('keeps Demo Hall (r-demo) as the home room and room link after a sync',async()=>{
+  const {S}=await setup();const {UI}=await import('../src/store');S.home='r-demo';S.viewRoom='r-demo';UI.web.room='r-demo';
+  fetchMock.mockImplementation((url:string)=>Promise.resolve(new Response(JSON.stringify(url.endsWith('/machines')?{machines:[machine]}:url.endsWith('/layout')?{roomId:'x',verified:false,floorPlan:null,machines:[]}:{rooms:[{roomId:'r-demo',hall:'Demo Hall',name:'Laundry Room'},{roomId:'hedrick-summit',hall:'Hedrick Summit',name:'Laundry Room'}]}))));
+  const {syncLive}=await import('../src/lib/live');await syncLive();
+  expect(S.home).toBe('r-demo');expect(S.viewRoom).toBe('r-demo');expect(UI.web.room).toBe('r-demo');
  });
- it('does not offer real repair submission for the reporting demo inventory',async()=>{
+ it('keeps old map links working',async()=>{
+  const {canonicalCode,canonicalRoom}=await import('../src/lib/hedrick-layout');
+  expect(canonicalCode('map-demo-hs-12')).toBe('hs-12');expect(canonicalRoom('map-demo-hedrick-summit')).toBe('hedrick-summit');expect(canonicalRoom('r-demo')).toBe('r-demo');
+ });
+ it('offers the WASH repair form only for machines staff have verified',async()=>{
   const {m}=await setup();const {UI}=await import('../src/store');UI.sheet={type:'info',topic:'wash',id:m.id};
-  const {SheetHost}=await import('../src/student/Overlays');const html=renderToStaticMarkup(createElement(SheetHost));
-  expect(html).toContain('sample machine in demo inventory');expect(html).not.toContain('Copy and open');
+  const {SheetHost}=await import('../src/student/Overlays');
+  let html=renderToStaticMarkup(createElement(SheetHost));
+  expect(html).toContain('hasn’t been checked in the room yet');expect(html).not.toContain('Copy and open');
+  Object.assign(m,{verified:true,washId:'IKW644'});html=renderToStaticMarkup(createElement(SheetHost));
+  expect(html).toContain('Copy and open');expect(html).toContain('IKW644');
  });
  it('opens the repair form before waiting for clipboard permission, without sending anything',async()=>{
   const calls:string[]=[];let resolve!:(value:void)=>void;

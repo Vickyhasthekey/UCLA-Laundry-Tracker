@@ -83,7 +83,83 @@ def template_for(artifact):
     template['Resources']['FeaturesLogs'] = {'Type': 'AWS::Logs::LogGroup', 'Properties': {
         'LogGroupName': {'Fn::Sub': '/aws/lambda/${Features}'}, 'RetentionInDays': 7}}
     template['Outputs']['FeaturesFunction'] = {'Value': {'Ref': 'Features'}}
+    add_staff(template)
     return template
+
+
+STAFF_ROUTES = [('StaffConfig', 'GET', '/staff-config', False), ('RoomLayout', 'GET', '/rooms/{roomId}/layout', False),
+                ('AdminMe', 'GET', '/admin/me', True), ('AdminReports', 'GET', '/admin/reports', True),
+                ('AdminReport', 'PATCH', '/admin/reports/{id}', True),
+                ('AdminMachine', 'PATCH', '/admin/machines/{code}', True),
+                ('AdminMachineFixed', 'POST', '/admin/machines/{code}/fixed', True),
+                ('AdminCreateMachine', 'POST', '/admin/machines', True)]
+STAFF_LOCAL_URLS = ['http://localhost:5175/admin', 'http://localhost:5177/admin']
+
+
+def add_staff(template):
+    """Staff sign-in (Cognito hosted UI) and the staff/inventory Lambda from docs/staff-api.md."""
+    resources = template['Resources']
+    auth_domain = {'Fn::Sub': 'https://${StaffUserPoolDomain}.auth.${AWS::Region}.amazoncognito.com'}
+    resources['StaffUserPool'] = {'Type': 'AWS::Cognito::UserPool', 'Properties': {
+        'UserPoolName': {'Fn::Sub': '${AWS::StackName}-staff'},
+        'AdminCreateUserConfig': {'AllowAdminCreateUserOnly': True},
+        'UsernameAttributes': ['email'], 'AutoVerifiedAttributes': ['email'],
+        'UsernameConfiguration': {'CaseSensitive': False},
+        'AccountRecoverySetting': {'RecoveryMechanisms': [{'Name': 'verified_email', 'Priority': 1}]},
+        'Policies': {'PasswordPolicy': {'MinimumLength': 12, 'TemporaryPasswordValidityDays': 7}}}}
+    urls = [{'Fn::Sub': 'https://${Distribution.DomainName}/admin'}, *STAFF_LOCAL_URLS]
+    resources['StaffUserPoolClient'] = {'Type': 'AWS::Cognito::UserPoolClient', 'Properties': {
+        'UserPoolId': {'Ref': 'StaffUserPool'}, 'ClientName': 'staff-web', 'GenerateSecret': False,
+        'AllowedOAuthFlowsUserPoolClient': True, 'AllowedOAuthFlows': ['code'],
+        'AllowedOAuthScopes': ['openid', 'email'], 'SupportedIdentityProviders': ['COGNITO'],
+        'ExplicitAuthFlows': ['ALLOW_REFRESH_TOKEN_AUTH'], 'PreventUserExistenceErrors': 'ENABLED',
+        'EnableTokenRevocation': True, 'CallbackURLs': urls, 'LogoutURLs': list(urls)}}
+    resources['StaffUserPoolDomain'] = {'Type': 'AWS::Cognito::UserPoolDomain', 'Properties': {
+        'UserPoolId': {'Ref': 'StaffUserPool'}, 'Domain': {'Fn::Sub': 'laundry-staff-${AWS::AccountId}'}}}
+
+    api = resources['Api']['Properties']
+    # No default authorizer: only routes that name StaffJwt require a token.
+    api['Auth'] = {'Authorizers': {'StaffJwt': {
+        'IdentitySource': '$request.header.Authorization',
+        'JwtConfiguration': {'issuer': {'Fn::Sub': 'https://cognito-idp.${AWS::Region}.amazonaws.com/${StaffUserPool}'},
+                             'audience': [{'Ref': 'StaffUserPoolClient'}]}}}}
+    cors = api['CorsConfiguration']
+    if 'PATCH' not in cors['AllowMethods']:
+        cors['AllowMethods'].insert(cors['AllowMethods'].index('OPTIONS'), 'PATCH')
+    if 'Authorization' not in cors['AllowHeaders']:
+        cors['AllowHeaders'].append('Authorization')
+
+    def event(method, path, staff_only):
+        properties = {'ApiId': {'Ref': 'Api'}, 'Path': path, 'Method': method}
+        if staff_only:
+            properties['Auth'] = {'Authorizer': 'StaffJwt'}
+        return {'Type': 'HttpApi', 'Properties': properties}
+
+    resources['Staff'] = {
+        'Type': 'AWS::Serverless::Function',
+        'Properties': {
+            'Runtime': 'nodejs22.x', 'Handler': 'index.handler',
+            'CodeUri': str(ROOT / 'infra/staff/build'), 'Timeout': 15, 'MemorySize': 256,
+            'Environment': {'Variables': {
+                'ROOMS_TABLE': {'Ref': 'Rooms'}, 'MACHINES_TABLE': {'Ref': 'Machines'}, 'REPORTS_TABLE': {'Ref': 'Reports'},
+                'STAFF_AUTH_DOMAIN': auth_domain, 'STAFF_CLIENT_ID': {'Ref': 'StaffUserPoolClient'}}},
+            'Policies': [{'Statement': [
+                {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:UpdateItem'],
+                 'Resource': {'Fn::GetAtt': ['Rooms', 'Arn']}},
+                {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:UpdateItem', 'dynamodb:PutItem'],
+                 'Resource': {'Fn::GetAtt': ['Machines', 'Arn']}},
+                {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource': {'Fn::Sub': '${Machines.Arn}/index/ByCode'}},
+                {'Effect': 'Allow', 'Action': ['dynamodb:Scan', 'dynamodb:Query', 'dynamodb:UpdateItem'],
+                 'Resource': {'Fn::GetAtt': ['Reports', 'Arn']}},
+                {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource': {'Fn::Sub': '${Reports.Arn}/index/ByReportId'}}]}],
+            'Events': {name: event(method, path, staff_only) for name, method, path, staff_only in STAFF_ROUTES}}}
+    resources['StaffLogs'] = {'Type': 'AWS::Logs::LogGroup', 'Properties': {
+        'LogGroupName': {'Fn::Sub': '/aws/lambda/${Staff}'}, 'RetentionInDays': 7}}
+    template['Outputs'].update({
+        'StaffFunction': {'Value': {'Ref': 'Staff'}},
+        'StaffUserPoolId': {'Value': {'Ref': 'StaffUserPool'}},
+        'StaffClientId': {'Value': {'Ref': 'StaffUserPoolClient'}},
+        'StaffAuthDomain': {'Value': auth_domain}})
 
 
 def run(command, cwd=ROOT, env=None):
@@ -124,6 +200,10 @@ def prepare():
     run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=features)
     run(['npm', 'test'], cwd=features)
     run(['npm', 'run', 'build'], cwd=features)
+    staff = ROOT / 'infra/staff'
+    run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=staff)
+    run(['npm', 'test'], cwd=staff)
+    run(['npm', 'run', 'build'], cwd=staff)
     generated = ARTIFACTS / 'reporting-template.json'
     generated.write_text(json.dumps(template_for(artifact), indent=2) + '\n')
     run(['sam', 'validate', '--lint', '-t', str(generated), '--region', REGION])
