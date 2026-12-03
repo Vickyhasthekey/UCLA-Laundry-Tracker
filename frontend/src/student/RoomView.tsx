@@ -1,11 +1,12 @@
 // Room screen: shared by the app (Room tab) and the QR website.
 import { useEffect, useState } from 'react';
 import { S, UI, emit, go, sheet, toast } from '../store';
-import { Btn, Chip, I, Tile } from '../components/ui';
+import { Btn, Chip, DemoNote, I, Tile } from '../components/ui';
 import { FloorMap } from '../components/FloorMap';
 import { canStart, counts, isWorking, lower, mName, room, rowFor, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
 import { refreshRoom } from '../lib/live';
+import { demoInventoryEnabled } from '../lib/demo-inventory';
 import { Screen } from './Screen';
 import type { Kind, LoadPrefs, Machine, Row, Setting } from '../types';
 
@@ -29,11 +30,12 @@ function YourLoad({ rid }: { rid: string }) {
 
 function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open: (m: Machine) => void }) {
   const kind = S.kindTab, cw = counts(rid, 'washer'), cd = counts(rid, 'dryer'), c = kind === 'washer' ? cw : cd;
+  const liveCounts = S.source === 'live' && !demoInventoryEnabled(rid);
   if (view === 'map') return (
     <>
       <div className="sum2 px">
-        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{S.source === 'live' ? `${cw.total} total` : `${cw.free} free`}</b><em>{cw.working}/{cw.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
-        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{S.source === 'live' ? `${cd.total} total` : `${cd.free} free`}</b><em>{cd.working}/{cd.total} {S.source === 'live' ? 'reported working' : 'working'}</em></button>
+        <button type="button" className="sumcard green" onClick={() => { S.view = 'grid'; S.kindTab = 'washer'; emit(); }}><span>Washers</span><b>{liveCounts ? `${cw.total} total` : `${cw.free} free`}</b><em>{cw.working}/{cw.total} {liveCounts ? 'reported working' : 'working · demo'}</em></button>
+        <button type="button" className="sumcard blue" onClick={() => { S.view = 'grid'; S.kindTab = 'dryer'; emit(); }}><span>Dryers</span><b>{liveCounts ? `${cd.total} total` : `${cd.free} free`}</b><em>{cd.working}/{cd.total} {liveCounts ? 'reported working' : 'working · demo'}</em></button>
       </div>
       <p className="hint px24">Tap a machine to open it</p>
       <div className="px"><div className="mapcard"><FloorMap roomId={rid} onPick={open} /></div></div>
@@ -43,11 +45,11 @@ function Machines({ rid, view, open }: { rid: string; view: 'grid' | 'map'; open
   return (
     <>
       <div className="pills px">
-        <Chip dark sel={kind === 'washer'} count={S.source === 'live' ? cw.total + ' total' : cw.free + ' free'} onClick={() => { S.kindTab = 'washer'; emit(); }}>Washers</Chip>
-        <Chip dark sel={kind === 'dryer'} count={S.source === 'live' ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
+        <Chip dark sel={kind === 'washer'} count={liveCounts ? cw.total + ' total' : cw.free + ' free'} onClick={() => { S.kindTab = 'washer'; emit(); }}>Washers</Chip>
+        <Chip dark sel={kind === 'dryer'} count={liveCounts ? cd.total + ' total' : cd.free + ' free'} onClick={() => { S.kindTab = 'dryer'; emit(); }}>Dryers</Chip>
       </div>
-      <p className="sub px24">{c.working} of {c.total} {S.source === 'live' ? 'reported working' : 'working'}</p>
-      {S.source === 'live' && !room(rid).demo ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
+      <p className="sub px24">{c.working} of {c.total} {liveCounts ? 'reported working' : 'working · demo'}</p>
+      {liveCounts && !room(rid).demo ? <p className="sm px24">WASH: {ms.some(m => m.availabilityState === 'connected') ? `${ms.filter(m => m.availability === 'available').length} available · ${ms.filter(m => m.availability === 'in_use').length} in use · ${ms.filter(m => !m.availability || m.availability === 'unknown').length} unknown` : 'availability unknown · waiting for a verified room code'}</p> : null}
       {ms.length ? <div className="grid px">{ms.map(m => <Tile key={m.id} m={m} onClick={() => open(m)} />)}</div>
         : <div className="px"><div className="empty dark">No {kind}s in this room yet.</div></div>}
     </>
@@ -134,6 +136,7 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         <div className="rtop">
           {web ? <span className="rlabel">Laundry room</span> : <button type="button" className="rlabel" onClick={() => sheet('rooms')}>{isHome ? 'Home room' : 'Laundry room'}{I('chevron-down', 16)}</button>}
           <div className="room-controls">
+          {R.live && rid === 'hedrick-summit' ? <button type="button" className={'chip dark' + (S.demoNotice ? ' sel' : '')} aria-pressed={!!S.demoNotice} aria-controls="inventory-demo-notice" onClick={A.toggleDemoNotice}>Demo</button> : null}
           {R.live ? <button type="button" className={'rbtn' + (refreshing ? ' busy' : '')} aria-label={refreshing ? 'Refreshing room' : 'Refresh room'} title="Refresh room" disabled={refreshing} onClick={refresh}>{I('refresh', 20)}</button> : null}
           {R.hasMap ? (
             <div className="vtog" role="group" aria-label="View">
@@ -147,9 +150,10 @@ export function RoomView({ mode }: { mode?: 'web' }) {
         {R.live && live.error ? <p className="sub live-note" role="alert">{live.error}</p> : null}
         {!isHome ? <div className="sethome"><Btn kind="grey" icon="home" small onClick={() => { if (web) { S.webHome = rid; toast('Saved in this browser'); } else A.setHome(rid); }}>Set as home</Btn></div> : null}
       </div>
+      {R.live && demoInventoryEnabled(rid) ? <div id="inventory-demo-notice" className="map-demo-notice" role="status"><DemoNote dark>Demo inventory colors. Reports are shared; AI tips and personal timers stay connected.</DemoNote></div> : null}
       <div className={fresh ? 'fresh' : undefined}>
         <YourLoad rid={rid} />
-        {S.load && view === 'grid' ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
+        {S.load && view === 'grid' && !demoInventoryEnabled(rid) ? <Picks rid={rid} open={open} /> : <Machines rid={rid} view={view} open={open} />}
       </div>
       <div className="px mt16"><button type="button" className="linkrow dark" disabled={!!R.demo} onClick={() => sheet('info', { topic: 'wash' })}><span>Report a broken machine to WASH</span>{I('arrow-up-right', 18)}</button></div>
     </Screen>

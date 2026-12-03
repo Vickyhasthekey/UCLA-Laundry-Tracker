@@ -8,6 +8,7 @@ import { EXTRAS, HEATS } from '../data/sample';
 import { ago, bestRow, byId, canStart, handParts, mName, room, sentence, shortSetting } from '../lib/machines';
 import { refreshAvailability, refreshMachine, live as liveApi } from '../lib/live';
 import { availabilityText } from '../lib/availability';
+import { inventoryView } from '../lib/demo-inventory';
 import * as A from '../lib/actions';
 import { Screen } from './Screen';
 import { RateTray } from './RateTray';
@@ -78,7 +79,8 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   const baseMinutes = Number(minutes), extraMinutes = m.kind === 'dryer' ? set.extra : 0;
   const totalMinutes = Number.isInteger(baseMinutes) && baseMinutes >= 1 && baseMinutes <= 180 ? baseMinutes + extraMinutes : null;
 
-  const [lead, rest] = sentence(m), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
+  const displayed = inventoryView(m);
+  const [lead, rest] = sentence(displayed), R = room(m.room), startable = canStart(m), watching = !!S.watch[id];
   const doneLoad = S.loads.find(l => l.machineId === id && l.done);
   const [main, circ] = handParts(m.kind, best), total = m.rows.reduce((t, r) => t + r.d, 0);
   const notify = () => web ? sheet('getApp') : A.toggleWatch(m);
@@ -114,9 +116,10 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
         <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{R.name}</span></div>
         <IconBtn icon="pin" label="Show on map" onClick={() => mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
       </div>
-      <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={m} /></div>
+      <div className="mtitle"><h1>{mName(m)}</h1><Sticker m={displayed} /></div>
       <div className="loc">{I('pin', 16)}<span>{m.loc}</span></div>
       <p className="status"><b>{lead}</b> {rest}</p>
+      {displayed.demoInventory ? <><DemoNote>Sample colors only. Reports, AI tips and personal timers stay connected.</DemoNote><p className="sm px24"><b>Shared status:</b> {sentence(m).join(' ')}</p></> : null}
       {!m.live ? <DemoNote>Sample machines for the floor map. Reports and timers stay in this browser.</DemoNote> : null}
       {live ? <div className="px24"><button className="link" onClick={() => refreshMachine(id)}>Refresh reports</button><p className="sm"><b>WASH availability: {availabilityText(m.availability)}</b>{m.availabilityAt ? ` · checked ${new Date(m.availabilityAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : m.availabilityState === 'not_configured' ? ' · room code not added yet' : ' · could not retrieve live status'}</p>{m.mine ? <p className="sm">Your personal timer does not change this machine’s reported status.</p> : null}{UI.live.error ? <p role="alert">{UI.live.error}</p> : null}</div> : null}
       {!live && m.status === 'caution' ? <button type="button" className="caret" disabled={!!m.sameMine} onClick={() => A.sameHere(m)}><i />{m.sameMine ? 'Added your report. Thanks.' : 'Same here? Tap to add your report'}</button> : null}

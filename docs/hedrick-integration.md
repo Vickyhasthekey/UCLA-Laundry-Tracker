@@ -25,6 +25,12 @@ No sample reports, statistics or machine statuses are written to AWS. The legend
 from free/in-use availability. Live WASH availability still needs a verified room
 code and machine mapping.
 
+The restored toggle works with the current staff-managed floor plan and Your load
+card. Sample colors never change staff edits or report data. Machine detail shows
+the actual **Shared status** below its demo notice, and timer eligibility continues
+to use that actual state. The toggle is saved in this browser and applies to both
+map and grid views. It is available on Hedrick's regular page as well as `/demo`.
+
 The layout and inventory remain explicitly demo/unverified data. Do not present
 these as verified UCLA equipment or a live WASH feed. Repair-form actions remain
 blocked for this unverified inventory.

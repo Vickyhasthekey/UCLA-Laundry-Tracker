@@ -10,6 +10,8 @@ import type { AdminReport, Kind, Load, Machine, MachineReport, Rating, Setting, 
 
 const M = 60e3;
 
+export function toggleDemoNotice() { S.demoNotice = !S.demoNotice; emit(); persistState(); }
+
 const remember = (m: Machine) => { if (!S.myReports) S.myReports = []; if (!S.myReports.includes(m.id)) S.myReports.push(m.id); };
 
 export function setHome(id: string) { S.home = id; S.viewRoom = id; S.onboarded = true; UI.sheet = null; UI.app.tab = 'room'; UI.app.stack = []; live.saveDevice(); toast(`${room(id).name} is your home room`); }
