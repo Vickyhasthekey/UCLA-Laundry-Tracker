@@ -1,0 +1,444 @@
+/* Theme: Bruin Night
+ * The night side of Westwood Sky: the same app under a night sky. Same glass cards, gradient-sky concept, shapes,
+ * accents and laundry details, translated to dark: deep near-black navy at the top of each screen easing to a
+ * bluer night lower down, dark translucent navy glass with a light hairline, white text.
+ * Every rule is scoped to html[data-theme="bruin-night"] (demo bar picker, appearance setting, or ?theme=bruin-night).
+ *
+ * Kept from Westwood on purpose: UCLA Blue #2774AE for selection and primary actions (with a light ring at night),
+ * light status tiles with ink text, grey-striped in-use tiles, the plain pale-blue "Your load" card, gold only on
+ * "Loads this week" and badges. Kept from the earlier Bruin Night: the machine tiles (plain badge, a front-loader
+ * door peeking in from the right edge, spinning drum on in-use tiles) and the white floor-map card.
+ *
+ * Contrast (WCAG, worst case = glass over the lightest sky #163A6B = #1E4374):
+ * text #EAF3FF on glass 8.90, on sky 10.13 · muted #A9BFDA on glass 5.29 · text at .72 opacity on glass 5.48
+ * #fff on UCLA Blue 5.01 · UB ring rgba(169,204,242,.6) on UB = #77ABD9, 4.1 against glass (UB alone is 2.0)
+ * ink #0B1F33 on: green 6.33, orange #FFA33A 8.39, red #FB4141 5.45, unknown 9.09, dryer #8BB8E8 8.04,
+ * in-use slate #A9B3C0 7.87, map slate #8A95A5 5.50, Your load #DAEBFE 13.75, gold 11.42, ice #E4F0FF 14.47
+ * shapes on glass: green 3.78, red #FB4141 3.26, #8BB8E8 4.80, toggle track #7A8FAD 3.02 (white knob on it 3.30). */
+
+html[data-theme="bruin-night"]{
+  --ink:#0B1F33;            /* near-black navy: text on light tiles, chips and cards */
+  --sky-ink:#EAF3FF;        /* text on the night sky and on glass */
+  --sky-muted:#A9BFDA;      /* secondary text on glass (5.3:1 worst case) */
+  --sky-top:#06142A;        /* deep top of the night, behind titles */
+  --sky-mid:#0A1F3D;
+  --sky-1:#0D2547;          /* body of the sky, from the header down */
+  --sky-2:#102D55;
+  --sky-3:#133462;
+  --sky-4:#163A6B;          /* the lightest, bluest night */
+  --ub:#2774AE;             /* UCLA Blue: selection and primary actions */
+  --ub-dk:#005587;
+  --ub-ring:rgba(169,204,242,.6); /* light ring so blue shapes clear 3:1 on the dark */
+  --gold:#FFD100;
+  --ice:#E4F0FF;            /* night counterpart of Westwood's navy buttons: the strongest-contrast element */
+  --navy:#16324F;
+  --glass:rgba(37,74,124,.55);
+  --glass-line:rgba(255,255,255,.12);
+  --glass-shadow:0 8px 22px rgba(0,8,24,.32);
+  --grey:#0B2141;           /* "light" pages become a deep navy surface */
+  --grey-2:#21477A;
+  --white:rgba(37,74,124,.55);
+  --yellow:#2774AE;         /* base highlight token -> UCLA Blue, as in Westwood */
+  --amber:#FFA33A;
+  --blue:#8BB8E8;           /* free dryers: UCLA Lighter Blue */
+            /* a touch lighter than day so red dots clear 3:1 on glass */
+  --unknown:#B9C0C8;
+  --dark:#081A33;
+  --g1:#163663;
+  --g2:#21477A;
+  --line:rgba(255,255,255,.1);
+}
+html[data-theme="bruin-night"] body{background:#050F20}
+html[data-theme="bruin-night"] .solo{background:#050F20}
+html[data-theme="bruin-night"] .phone{background:var(--sky-1);box-shadow:0 0 0 8px #142640,0 30px 80px rgba(0,0,0,.6)}
+html[data-theme="bruin-night"] :focus-visible{outline-color:#8BB8E8}
+
+/* prototype bar + guide (outside the phone): light chips that used the light --grey */
+html[data-theme="bruin-night"] .app-i{background:var(--ice);color:var(--ink)}
+html[data-theme="bruin-night"] .app-i.sm{background:var(--ub);color:#fff}
+html[data-theme="bruin-night"] .pb-tabs{background:#0F2340}
+html[data-theme="bruin-night"] .pb-tabs a.on{background:var(--ice);color:var(--ink)}
+html[data-theme="bruin-night"] .guide li::before{background:var(--ice);color:var(--ink)}
+
+/* Bare .yellow means caution (admin pills, report icons): keep it amber. */
+html[data-theme="bruin-night"] .yellow{background:var(--amber)}
+
+/* ======================= sky screens (room, onboarding, My loads, account, QR page) ======================= */
+html[data-theme="bruin-night"] .screen.dark{background:var(--sky-4);color:var(--sky-ink)}
+html[data-theme="bruin-night"] .screen.dark .scroll{isolation:isolate;background:linear-gradient(180deg,var(--sky-1) 0,var(--sky-2) 520px,var(--sky-3) 940px,var(--sky-4) 1400px) local;background-color:var(--sky-4)}
+html[data-theme="bruin-night"] .sbar.dark{background:rgba(6,20,42,.92);color:#fff;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+/* the deep top of the night, attached to each screen's header (fades out behind the first card) */
+html[data-theme="bruin-night"] .screen.dark .rhead,
+html[data-theme="bruin-night"] .screen.dark .title56,
+html[data-theme="bruin-night"] .screen.dark .title48{position:relative;--fe:58px;--fl:58px}
+html[data-theme="bruin-night"] .screen.dark .rhead::before,
+html[data-theme="bruin-night"] .screen.dark .title56::before,
+html[data-theme="bruin-night"] .screen.dark .title48::before{content:"";position:absolute;z-index:-1;top:-420px;bottom:calc(-1 * var(--fe));left:-24px;right:-24px;pointer-events:none;
+  background:linear-gradient(0deg,rgba(13,37,71,0) 0,var(--sky-mid) var(--fl),#081A35 calc(var(--fl) + 140px),var(--sky-top) calc(var(--fl) + 360px))}
+html[data-theme="bruin-night"] .screen.dark .rhead::before{left:0;right:0}
+html[data-theme="bruin-night"] .screen.dark .rhead{--fe:68px;--fl:68px}
+html[data-theme="bruin-night"] .screen.dark .title48{--fe:60px;--fl:60px}
+html[data-theme="bruin-night"] .screen.dark .title56{--fe:58px;--fl:58px}
+html[data-theme="bruin-night"] .screen.dark .title56:has(+ .demo-note){--fe:98px;--fl:98px}
+html[data-theme="bruin-night"] .screen.dark .title56:has(+ .lbl){--fe:112px;--fl:112px}
+
+/* text on the night: white on the deep top, ice everywhere below */
+html[data-theme="bruin-night"] .screen.dark .light,
+html[data-theme="bruin-night"] .screen.dark .roomname{color:#fff}
+html[data-theme="bruin-night"] .screen.dark .rlabel{color:#fff;opacity:.88}
+html[data-theme="bruin-night"] .screen.dark .rhead .sub{color:#fff;opacity:.88}
+html[data-theme="bruin-night"] .screen.dark .title56 + .lbl{color:#fff;opacity:1}
+html[data-theme="bruin-night"] .screen.dark .title56 + .demo-note{color:#fff}
+html[data-theme="bruin-night"] .screen.dark .title56 + .demo-note b{background:#fff;color:var(--ub)}
+html[data-theme="bruin-night"] .screen.dark .rhead :focus-visible{outline-color:var(--gold)}
+html[data-theme="bruin-night"] .screen.dark .lbl{color:var(--sky-ink);opacity:1;font-weight:600}
+html[data-theme="bruin-night"] .screen.dark .sub,
+html[data-theme="bruin-night"] .screen.dark .hint{color:var(--sky-muted);opacity:1}
+html[data-theme="bruin-night"] .demo-note,
+html[data-theme="bruin-night"] .demo-note.dark{color:var(--sky-muted)}
+html[data-theme="bruin-night"] .demo-note b,
+html[data-theme="bruin-night"] .demobadge{background:var(--ub);color:#fff}
+html[data-theme="bruin-night"] .demo-banner{background:var(--glass);color:var(--sky-ink);box-shadow:inset 0 0 0 1px var(--glass-line)}
+html[data-theme="bruin-night"] .demo-banner b{background:var(--ub);color:#fff}
+html[data-theme="bruin-night"] .empty{border-color:rgba(234,243,255,.3);color:var(--sky-ink)}
+html[data-theme="bruin-night"] .empty.dark{border-color:rgba(234,243,255,.34);background:rgba(37,74,124,.3);opacity:1;color:var(--sky-ink)}
+
+/* view toggle (on the deep top): frosted, the chosen view in white */
+html[data-theme="bruin-night"] .vtog{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+html[data-theme="bruin-night"] .vtog button{color:#fff}
+html[data-theme="bruin-night"] .vtog button.on{background:#fff;color:var(--ub)}
+
+/* glass cards on the night sky */
+html[data-theme="bruin-night"] .screen.dark .search,
+html[data-theme="bruin-night"] .roomrow.dark,
+html[data-theme="bruin-night"] .linkrow.dark,
+html[data-theme="bruin-night"] .drow,
+html[data-theme="bruin-night"] .dcard,
+html[data-theme="bruin-night"] .screen.dark .homecard,
+html[data-theme="bruin-night"] .screen.dark .donecard,
+html[data-theme="bruin-night"] .screen.dark .getapp,
+html[data-theme="bruin-night"] .screen.dark .pick.grey{background:var(--glass);color:var(--sky-ink);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:inset 0 0 0 1px var(--glass-line),var(--glass-shadow)}
+html[data-theme="bruin-night"] .screen.dark .search{color:var(--sky-muted)}
+html[data-theme="bruin-night"] .screen.dark .search input{color:var(--sky-ink)}
+html[data-theme="bruin-night"] .screen.dark .search input::placeholder{color:var(--sky-muted)}
+html[data-theme="bruin-night"] .drow em,
+html[data-theme="bruin-night"] .screen.dark .rr-s,
+html[data-theme="bruin-night"] .screen.dark .getapp em,
+html[data-theme="bruin-night"] .screen.dark .donecard em,
+html[data-theme="bruin-night"] .screen.dark .homecard em{color:var(--sky-muted);opacity:1}
+html[data-theme="bruin-night"] .drow2+.drow2{border-top-color:rgba(255,255,255,.1)}
+
+/* room rows (onboarding) */
+html[data-theme="bruin-night"] .roomrow.dark .rr-i{background:rgba(139,184,232,.2);color:var(--sky-ink)}
+html[data-theme="bruin-night"] .rr-radio{box-shadow:inset 0 0 0 1.5px rgba(234,243,255,.55)}
+html[data-theme="bruin-night"] .roomrow.sel,
+html[data-theme="bruin-night"] .roomrow.dark.sel{background:var(--ub);color:#fff;box-shadow:inset 0 0 0 1.5px var(--ub-ring),0 8px 22px rgba(0,8,24,.4)}
+html[data-theme="bruin-night"] .roomrow.sel .rr-i{background:rgba(255,255,255,.2);color:#fff}
+html[data-theme="bruin-night"] .roomrow.sel .rr-s{color:#fff;opacity:.95}
+html[data-theme="bruin-night"] .roomrow.sel .rr-check{background:#fff;color:var(--ub)}
+html[data-theme="bruin-night"] .homebadge{background:var(--ice);color:var(--ink)}
+html[data-theme="bruin-night"] .roomrow.sel .homebadge{background:#fff;color:var(--ub)}
+
+/* filter pills (Washers / Dryers) */
+html[data-theme="bruin-night"] .chip.dark{background:rgba(37,74,124,.5);color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+html[data-theme="bruin-night"] .chip.dark .cnt{background:rgba(255,255,255,.12)}
+html[data-theme="bruin-night"] .chip.dark.sel{background:var(--ub);color:#fff;box-shadow:inset 0 0 0 1.5px var(--ub-ring),0 6px 16px rgba(0,8,24,.35)}
+html[data-theme="bruin-night"] .chip.dark.sel .cnt{background:rgba(255,255,255,.2)}
+
+/* buttons on the sky */
+html[data-theme="bruin-night"] .screen.dark .b-grey{background:rgba(37,74,124,.6);color:var(--sky-ink);box-shadow:inset 0 0 0 1px var(--glass-line),var(--glass-shadow);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-theme="bruin-night"] .screen.dark .link,
+html[data-theme="bruin-night"] .screen.dark .link.light{color:var(--sky-ink);opacity:1}
+html[data-theme="bruin-night"] .bottom-fixed{background:linear-gradient(rgba(17,48,90,0),rgba(17,48,90,.96) 38%)}
+
+/* Your load: identical to Westwood's plain pale-blue card */
+html[data-theme="bruin-night"] .yourload{background:#DAEBFE;color:#0B1F33;box-shadow:inset 0 0 0 1px rgba(39,116,174,.16),0 10px 26px rgba(0,8,24,.3);-webkit-mask:none;mask:none}
+html[data-theme="bruin-night"] .yl-i{background:#fff;color:#2774AE}
+html[data-theme="bruin-night"] .yl-t span{opacity:1;color:#3A4A5E}
+html[data-theme="bruin-night"] .yl-b{background:#2774AE;color:#fff}
+html[data-theme="bruin-night"] .yl-x{background:rgba(0,85,135,.1);color:#0B1F33}
+html[data-theme="bruin-night"] .yourload::before,html[data-theme="bruin-night"] .yourload::after{content:none}
+html[data-theme="bruin-night"] .yourload .tabmark{display:block;top:5px;left:50%;right:auto;width:22px;height:4px;margin-left:-11px;border-radius:2px;background:rgba(0,85,135,.22);box-shadow:none}
+
+/* status tiles: light status colors with ink text, as by day */
+html[data-theme="bruin-night"] .tile{box-shadow:0 4px 14px rgba(0,8,24,.3)}
+html[data-theme="bruin-night"] .tile .kind,
+html[data-theme="bruin-night"] .tile .st{opacity:.84}
+html[data-theme="bruin-night"] .t-out .kind,
+html[data-theme="bruin-night"] .t-out .st{opacity:1}
+html[data-theme="bruin-night"] .t-unconf{background:#DCE7F3;border-color:rgba(11,31,51,.45)}
+html[data-theme="bruin-night"] .tile.mine{box-shadow:inset 0 0 0 3px var(--gold),0 4px 14px rgba(0,8,24,.3)}
+/* in use: grey-striped slate with ink text (ink 7.9:1 on #A9B3C0) */
+html[data-theme="bruin-night"] .t-inuse{background:repeating-linear-gradient(135deg,rgba(255,255,255,.2) 0 7px,rgba(255,255,255,0) 7px 14px),#A9B3C0;color:#0B1F33}
+html[data-theme="bruin-night"] .tile.t-inuse{box-shadow:inset 0 0 0 1px rgba(19,23,32,.10),0 4px 14px rgba(0,8,24,.3)}
+html[data-theme="bruin-night"] .tile.t-inuse.mine{box-shadow:inset 0 0 0 3px var(--gold),0 4px 14px rgba(0,8,24,.3)}
+html[data-theme="bruin-night"] .t-inuse .tab{background:rgba(19,23,32,.2)}
+html[data-theme="bruin-night"] .t-inuse .badge{background:rgba(255,255,255,.55);box-shadow:none}
+html[data-theme="bruin-night"] .tile.t-inuse .st,html[data-theme="bruin-night"] .tile.t-inuse .kind{opacity:.85}
+html[data-theme="bruin-night"] .s-inuse{background:#A9B3C0;color:#0B1F33}
+html[data-theme="bruin-night"] .s-unconf{background:transparent;color:var(--sky-ink);border-color:rgba(234,243,255,.6)}
+
+/* summary + pick cards */
+html[data-theme="bruin-night"] .sumcard{box-shadow:0 6px 18px rgba(0,8,24,.3)}
+html[data-theme="bruin-night"] .sumcard span,
+html[data-theme="bruin-night"] .sumcard em{opacity:.85}
+html[data-theme="bruin-night"] .pick{box-shadow:0 6px 18px rgba(0,8,24,.3)}
+html[data-theme="bruin-night"] .pk-t em,
+html[data-theme="bruin-night"] .pk-t span{opacity:.85}
+html[data-theme="bruin-night"] .pick.grey .pk-t em,
+html[data-theme="bruin-night"] .pick.grey .pk-t span{opacity:1;color:var(--sky-muted)}
+html[data-theme="bruin-night"] .pick.grey .pk-n{background:rgba(139,184,232,.2);color:var(--sky-ink)}
+html[data-theme="bruin-night"] .pick.grey .tabmark,html[data-theme="bruin-night"] .donecard .tabmark{background:rgba(234,243,255,.28)}
+html[data-theme="bruin-night"] .pk-c{background:var(--ink);color:#fff}
+html[data-theme="bruin-night"] .pick.grey .pk-c{background:var(--ice);color:var(--ink)}
+
+/* floor map: kept WHITE at night (the previous Bruin Night map), cells without outlines, with a hairline + shadow
+   so the light card sits deliberately on the dark page. Labels: aisle ink .7 on white 7.6:1, grey labels .62 on their chip 5.2:1. */
+html[data-theme="bruin-night"] .mapcard,
+html[data-theme="bruin-night"] .screen.dark .mapcard,
+html[data-theme="bruin-night"] .screen.grey .mapcard{background:#FBFDFF;color:var(--ink);box-shadow:0 0 0 1px rgba(139,184,232,.28),0 10px 28px rgba(0,8,24,.4)}
+html[data-theme="bruin-night"] .mapcard .muted,
+html[data-theme="bruin-night"] .mapcard .sub,
+html[data-theme="bruin-night"] .mapcard em{color:var(--ink)}
+html[data-theme="bruin-night"] .floormap rect[style*="58, 58, 58"],html[data-theme="bruin-night"] .floormap rect[style*="3A3A3A" i]{fill:#8A95A5!important}
+html[data-theme="bruin-night"] .legend.mapkey i[style*="58, 58, 58"],html[data-theme="bruin-night"] .legend.mapkey i[style*="3A3A3A" i]{background:#8A95A5!important}
+html[data-theme="bruin-night"] .floormap .mn{fill:#0B1F33}
+html[data-theme="bruin-night"] .floormap .mn.w{fill:#0B1F33}
+html[data-theme="bruin-night"] .floormap .ml{fill:rgba(11,31,51,.62)}
+html[data-theme="bruin-night"] .floormap .ma{fill:rgba(11,31,51,.7)}
+html[data-theme="bruin-night"] .floormap rect[fill="rgba(17,17,17,.06)"]{fill:rgba(39,116,174,.08)}
+html[data-theme="bruin-night"] .floormap rect[stroke="rgba(17,17,17,.18)"]{stroke:rgba(39,116,174,.3)}
+html[data-theme="bruin-night"] .floormap [stroke="#111"]{stroke:var(--ink)}
+html[data-theme="bruin-night"] .floormap .cell:focus-visible rect{stroke:var(--ub);stroke-width:2.5}
+html[data-theme="bruin-night"] .legend.mapkey{opacity:1;color:rgba(11,31,51,.78)}
+
+/* dock: dark frosted glass */
+html[data-theme="bruin-night"] .dock{background:rgba(14,36,68,.84);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 12px 30px rgba(0,8,24,.5)}
+html[data-theme="bruin-night"] .dk{color:var(--sky-ink)}
+html[data-theme="bruin-night"] .dk.on{background:var(--ub);color:#fff;box-shadow:inset 0 0 0 1.5px var(--ub-ring)}
+html[data-theme="bruin-night"] .dk-plus{background:var(--ice);color:var(--ink);box-shadow:none}
+html[data-theme="bruin-night"] .badge-n{background:var(--gold);color:var(--ink);font-weight:600}
+
+/* My loads */
+html[data-theme="bruin-night"] .runcard.yellow{background:var(--ub);color:#fff;box-shadow:inset 0 0 0 1.5px var(--ub-ring),0 10px 26px rgba(0,8,24,.4)}
+html[data-theme="bruin-night"] .runcard.yellow .tabmark{background:rgba(255,255,255,.3)}
+html[data-theme="bruin-night"] .runcard.yellow .thumb{background:#fff;color:var(--ub)}
+html[data-theme="bruin-night"] .runcard.yellow .rc-go{background:rgba(255,255,255,.2)}
+html[data-theme="bruin-night"] .runcard.yellow .rc-t em,
+html[data-theme="bruin-night"] .runcard.yellow .rc-f{opacity:1}
+html[data-theme="bruin-night"] .runcard.yellow .phase{background:#fff;color:var(--ub)}
+html[data-theme="bruin-night"] .runcard.yellow .prog{background:rgba(255,255,255,.3)}
+html[data-theme="bruin-night"] .runcard.yellow .prog i,
+html[data-theme="bruin-night"] .runcard.yellow .prog u{background:#fff}
+html[data-theme="bruin-night"] .runcard.yellow .prog u{box-shadow:0 0 0 3px var(--ub),0 0 0 4.5px rgba(255,255,255,.5)}
+html[data-theme="bruin-night"] .runcard.blue{background:var(--blue);box-shadow:0 10px 26px rgba(0,8,24,.35)}
+html[data-theme="bruin-night"] .runcard.blue .rc-t em,
+html[data-theme="bruin-night"] .runcard.blue .rc-f{opacity:.85}
+html[data-theme="bruin-night"] .phase{background:var(--ink);color:#fff}
+html[data-theme="bruin-night"] .thumb.yellow{background:var(--ub);color:#fff}
+html[data-theme="bruin-night"] .stat.coral,
+html[data-theme="bruin-night"] .stat.green,
+html[data-theme="bruin-night"] .stat.blue{box-shadow:0 6px 18px rgba(0,8,24,.3)}
+html[data-theme="bruin-night"] .stat.green span,html[data-theme="bruin-night"] .stat.green small,
+html[data-theme="bruin-night"] .stat.blue span,html[data-theme="bruin-night"] .stat.blue small{opacity:.88}
+html[data-theme="bruin-night"] .stat.coral span,html[data-theme="bruin-night"] .stat.coral small{opacity:1}
+/* "Loads this week" is yours, not broken: gold, as by day (ink 11.4:1) */
+html[data-theme="bruin-night"] .stat.coral{background:var(--gold);color:var(--ink)}
+
+/* Account */
+html[data-theme="bruin-night"] .screen.dark .homecard .rr-i{background:rgba(139,184,232,.2);color:var(--sky-ink)}
+html[data-theme="bruin-night"] .tog,
+html[data-theme="bruin-night"] .tog.dark{background:#7A8FAD}
+html[data-theme="bruin-night"] .tog span,
+html[data-theme="bruin-night"] .tog.dark span{background:#fff}
+html[data-theme="bruin-night"] .tog.on,
+html[data-theme="bruin-night"] .tog.dark.on{background:var(--ub);box-shadow:inset 0 0 0 1.5px var(--ub-ring)}
+html[data-theme="bruin-night"] .tog.on span,
+html[data-theme="bruin-night"] .tog.dark.on span{background:#fff}
+
+/* QR web page chrome */
+html[data-theme="bruin-night"] .webchrome{background:rgba(6,20,42,.95);border-bottom-color:rgba(255,255,255,.1)}
+html[data-theme="bruin-night"] .webchrome .url{background:rgba(255,255,255,.1);opacity:1}
+html[data-theme="bruin-night"] .getapp .app-i{background:var(--ub);color:#fff}
+
+/* ======================= "light" pages at night (machine, report, tips, timer) ======================= */
+html[data-theme="bruin-night"] .screen.grey{background:#123260;color:var(--sky-ink)}
+html[data-theme="bruin-night"] .screen.grey .scroll{background:linear-gradient(180deg,#081A35 0,#0C2447 300px,#102C55 700px,#123260 1100px) local;background-color:#123260}
+html[data-theme="bruin-night"] .sbar{background:rgba(8,26,53,.92);color:var(--sky-ink);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-theme="bruin-night"] .bottom-fixed.grey{background:linear-gradient(rgba(16,44,85,0),#102C55 35%)}
+html[data-theme="bruin-night"] .card,
+html[data-theme="bruin-night"] .screen.grey .linkrow,
+html[data-theme="bruin-night"] .linkrow,
+html[data-theme="bruin-night"] .opt,
+html[data-theme="bruin-night"] .ta,
+html[data-theme="bruin-night"] .inputbox,
+html[data-theme="bruin-night"] .trow.grey,
+html[data-theme="bruin-night"] .roomrow:not(.dark):not(.sel){background:var(--glass);color:var(--sky-ink);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:inset 0 0 0 1px var(--glass-line),0 4px 16px rgba(0,8,24,.22)}
+html[data-theme="bruin-night"] .card.blue{background:var(--blue);color:var(--ink)}
+html[data-theme="bruin-night"] .inputbox textarea,
+html[data-theme="bruin-night"] .ta{color:var(--sky-ink)}
+html[data-theme="bruin-night"] .inputbox textarea::placeholder,
+html[data-theme="bruin-night"] .ta::placeholder{color:var(--sky-muted)}
+html[data-theme="bruin-night"] .ibtn.t-grey{background:rgba(37,74,124,.6);color:var(--sky-ink);box-shadow:inset 0 0 0 1px var(--glass-line),0 2px 10px rgba(0,8,24,.25)}
+html[data-theme="bruin-night"] .b-grey{background:rgba(37,74,124,.6);color:var(--sky-ink);box-shadow:inset 0 0 0 1px var(--glass-line),0 2px 10px rgba(0,8,24,.22)}
+html[data-theme="bruin-night"] .b-black{background:var(--ice);color:var(--ink);box-shadow:none}
+html[data-theme="bruin-night"] .b-black:disabled,html[data-theme="bruin-night"] .b-yellow:disabled{opacity:1;background:rgba(234,243,255,.1);color:rgba(234,243,255,.5);box-shadow:inset 0 0 0 1px rgba(234,243,255,.14)}
+html[data-theme="bruin-night"] .b-dark{background:var(--g2);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+html[data-theme="bruin-night"] .b-yellow{background:var(--ub);color:#fff;box-shadow:inset 0 0 0 1.5px var(--ub-ring),0 8px 20px rgba(0,8,24,.35)}
+html[data-theme="bruin-night"] .b-yellow:active:not(:disabled){background:var(--ub-dk)}
+html[data-theme="bruin-night"] .chip{background:rgba(37,74,124,.5);color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+html[data-theme="bruin-night"] .chip .cnt{background:rgba(255,255,255,.12)}
+html[data-theme="bruin-night"] .chip.sel{background:var(--ice);color:var(--ink);box-shadow:none}
+html[data-theme="bruin-night"] .chip.sel .cnt{background:rgba(11,31,51,.12)}
+html[data-theme="bruin-night"] .opt.sel{background:var(--ub);color:#fff;box-shadow:inset 0 0 0 1.5px var(--ub-ring),0 8px 20px rgba(0,8,24,.35)}
+html[data-theme="bruin-night"] .opt.sel em{opacity:1}
+html[data-theme="bruin-night"] .opt.sel .radio{background:#fff;color:var(--ub);box-shadow:none}
+html[data-theme="bruin-night"] .opt .radio{box-shadow:inset 0 0 0 1.5px rgba(234,243,255,.55)}
+html[data-theme="bruin-night"] mark{background:var(--ub);color:#fff}
+html[data-theme="bruin-night"] .ticks i{background:rgba(234,243,255,.16)}
+html[data-theme="bruin-night"] .ticks i.on{background:#8BB8E8}
+html[data-theme="bruin-night"] .same{box-shadow:inset 0 0 0 1.2px rgba(234,243,255,.4)}
+html[data-theme="bruin-night"] .same.on{background:var(--ice);color:var(--ink);box-shadow:none}
+html[data-theme="bruin-night"] .steps li::before{background:var(--ub);color:#fff}
+html[data-theme="bruin-night"] .dotpulse{background:#8BB8E8}
+html[data-theme="bruin-night"] .caret i{background:var(--sky-ink)}
+html[data-theme="bruin-night"] .bar{background:rgba(234,243,255,.14)}
+html[data-theme="bruin-night"] .coral-t{color:#FF9A9A!important}
+html[data-theme="bruin-night"] .err{color:#FF9A9A}
+
+/* secondary text: base opacities lifted to .72 (5.5:1+ on glass) */
+html[data-theme="bruin-night"] .screen.grey .muted,html[data-theme="bruin-night"] .sheet .muted,
+html[data-theme="bruin-night"] .screen.grey .sub,html[data-theme="bruin-night"] .screen.grey .hint,html[data-theme="bruin-night"] .hint-c,
+html[data-theme="bruin-night"] .tlabels,html[data-theme="bruin-night"] .src,html[data-theme="bruin-night"] .rtime,html[data-theme="bruin-night"] .loc,
+html[data-theme="bruin-night"] .wl span,html[data-theme="bruin-night"] .rt em,html[data-theme="bruin-night"] .caret,
+html[data-theme="bruin-night"] .opt em,html[data-theme="bruin-night"] .sheet .lbl,html[data-theme="bruin-night"] .tcol em,html[data-theme="bruin-night"] .pop-h em,
+html[data-theme="bruin-night"] .tt em,html[data-theme="bruin-night"] .ends span,html[data-theme="bruin-night"] .fast em,html[data-theme="bruin-night"] .wv{opacity:.72}
+
+/* handwritten "best setting" note: ice ink on the night page */
+html[data-theme="bruin-night"] .hand{color:var(--sky-ink)}
+html[data-theme="bruin-night"] .circ ellipse,
+html[data-theme="bruin-night"] .circ .heart,
+html[data-theme="bruin-night"] .hand-note .arrow{stroke:var(--sky-ink)}
+html[data-theme="bruin-night"] .hand-note{opacity:.85}
+
+/* history chart */
+html[data-theme="bruin-night"] .histsvg .hl{fill:rgba(234,243,255,.72)}
+html[data-theme="bruin-night"] .histsvg circle[stroke]{stroke:rgba(234,243,255,.45)}
+html[data-theme="bruin-night"] .histsvg rect[fill="rgba(17,17,17,.12)"]{fill:rgba(234,243,255,.22)}
+html[data-theme="bruin-night"] .legend:not(.mapkey){opacity:1;color:var(--sky-muted)}
+html[data-theme="bruin-night"] .legend i.o{box-shadow:inset 0 0 0 1.3px rgba(234,243,255,.55)}
+
+/* heat dial: a navy disc with an ice arc, blue knob */
+html[data-theme="bruin-night"] .dial-svg circle:first-child{fill:#173763}
+html[data-theme="bruin-night"] .dial-svg circle[stroke="rgba(17,17,17,.08)"]{stroke:rgba(255,255,255,.07)}
+html[data-theme="bruin-night"] .dial-svg circle[fill="rgba(17,17,17,.25)"]{fill:rgba(234,243,255,.32)}
+html[data-theme="bruin-night"] .dial-svg path{stroke:#8BB8E8}
+html[data-theme="bruin-night"] .dial-svg circle[style]{stroke:#fff;stroke-width:3}
+html[data-theme="bruin-night"] .dial-svg{filter:drop-shadow(0 8px 22px rgba(0,8,24,.35))}
+html[data-theme="bruin-night"] .dial-start{background:var(--ub);color:#fff;box-shadow:inset 0 0 0 1.5px var(--ub-ring),0 8px 22px rgba(0,8,24,.45)}
+html[data-theme="bruin-night"] .dial-start span{opacity:1}
+html[data-theme="bruin-night"] .dial-opt{background:rgba(37,74,124,.5);color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+html[data-theme="bruin-night"] .dial-opt.sel{background:var(--ice);color:var(--ink);box-shadow:none}
+
+/* timer tray + rating: the deepest navy, raised with a hairline */
+html[data-theme="bruin-night"] .tray{background:#081A33;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 -12px 32px rgba(0,8,24,.45)}
+html[data-theme="bruin-night"] .tray.insheet{background:none;box-shadow:none}
+html[data-theme="bruin-night"] .tray .stat{background:var(--g1)}
+html[data-theme="bruin-night"] .tray .stat span,
+html[data-theme="bruin-night"] .tray .stat small{opacity:.75}
+html[data-theme="bruin-night"] .stat.yellow,
+html[data-theme="bruin-night"] .tray .stat.yellow{background:#8BB8E8;color:var(--ink)}
+html[data-theme="bruin-night"] .tray .stat.yellow span,
+html[data-theme="bruin-night"] .tray .stat.yellow small{opacity:.85}
+html[data-theme="bruin-night"] .tray .b-grey{background:var(--ice);color:var(--ink);box-shadow:none}
+html[data-theme="bruin-night"] .trow{background:var(--g1)}
+html[data-theme="bruin-night"] .tq span{opacity:.75}
+html[data-theme="bruin-night"] .rate4 button{background:var(--g2)}
+html[data-theme="bruin-night"] .rate4 button:hover{background:#2B5590}
+html[data-theme="bruin-night"] .rate4 button:active{background:var(--ub);color:#fff}
+html[data-theme="bruin-night"] .tray .b-yellow{box-shadow:inset 0 0 0 1.5px var(--ub-ring)}
+
+/* sheets, pop-ups, toasts */
+html[data-theme="bruin-night"] .sheet{background:#0F2A50;color:var(--sky-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+html[data-theme="bruin-night"] .sheet.dark{background:var(--dark);color:#fff}
+html[data-theme="bruin-night"] .sheet .grab{opacity:.35}
+html[data-theme="bruin-night"] .scrim{background:rgba(2,8,20,.6)}
+html[data-theme="bruin-night"] .scrim.light{background:rgba(2,8,20,.48)}
+html[data-theme="bruin-night"] .toast{background:#24497C;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,8,24,.5)}
+html[data-theme="bruin-night"] .toast.act button{color:#9CCBFF}
+html[data-theme="bruin-night"] .banner,
+html[data-theme="bruin-night"] .pop,
+html[data-theme="bruin-night"] .notif{background:#173763;color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 16px 40px rgba(0,8,24,.55)}
+html[data-theme="bruin-night"] .pop-i{background:transparent;border-color:rgba(234,243,255,.6)}
+html[data-theme="bruin-night"] .washbox{background:rgba(2,10,26,.35);color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+
+/* lock screen: the night sky */
+html[data-theme="bruin-night"] .lock{background:linear-gradient(180deg,#040D1D 0,#0A1F3D 48%,#1A4277 100%)}
+html[data-theme="bruin-night"] .wall .b1{background:rgba(255,209,0,.28)}
+html[data-theme="bruin-night"] .wall .b2{background:rgba(39,116,174,.45)}
+html[data-theme="bruin-night"] .wall .b3{background:rgba(139,184,232,.22)}
+html[data-theme="bruin-night"] .lk-close{background:rgba(255,255,255,.12);color:#fff}
+
+/* ======================= admin ======================= */
+html[data-theme="bruin-night"] .admin,
+html[data-theme="bruin-night"] .signin{background:linear-gradient(180deg,#0B2141 0,#0F2A50 100%);color:var(--sky-ink)}
+html[data-theme="bruin-night"] .aside{background:linear-gradient(180deg,#081A35 0,#050F20 70%);box-shadow:inset -1px 0 0 rgba(255,255,255,.08)}
+html[data-theme="bruin-night"] .anav button.on{background:var(--ice);color:var(--ink)}
+html[data-theme="bruin-night"] .anav b{background:var(--gold);color:var(--ink)}
+html[data-theme="bruin-night"] .brand .app-i{background:var(--ice);color:var(--ink)}
+html[data-theme="bruin-night"] .who .link{color:#9CCBFF}
+html[data-theme="bruin-night"] .av{background:var(--g2);color:#fff}
+html[data-theme="bruin-night"] .atable th{opacity:1;color:var(--sky-muted)}
+html[data-theme="bruin-night"] .atable td{border-top-color:rgba(255,255,255,.08)}
+html[data-theme="bruin-night"] .atable tr.click:hover td{background:rgba(255,255,255,.05)}
+html[data-theme="bruin-night"] .stack tr{border-top-color:rgba(255,255,255,.08)}
+html[data-theme="bruin-night"] .pill.ink{background:var(--ice);color:var(--ink)}
+html[data-theme="bruin-night"] .pill.dash{background:transparent;color:var(--sky-ink);box-shadow:inset 0 0 0 1.2px rgba(234,243,255,.5)}
+html[data-theme="bruin-night"] .cnt{background:rgba(255,255,255,.12)}
+html[data-theme="bruin-night"] blockquote{border-left-color:#8BB8E8;background:rgba(255,255,255,.05)}
+html[data-theme="bruin-night"] .roomlist button.on{background:var(--glass);box-shadow:inset 0 0 0 1px var(--glass-line),0 2px 10px rgba(0,8,24,.2)}
+html[data-theme="bruin-night"] .sopt{background:var(--glass);color:var(--sky-ink);box-shadow:inset 0 0 0 1px var(--glass-line)}
+html[data-theme="bruin-night"] .sopt .radio{box-shadow:inset 0 0 0 1.5px rgba(234,243,255,.55)}
+html[data-theme="bruin-night"] .sopt.sel{box-shadow:inset 0 0 0 2px #8BB8E8}
+html[data-theme="bruin-night"] .sopt.sel .radio{box-shadow:inset 0 0 0 7px #8BB8E8}
+html[data-theme="bruin-night"] .inp,
+html[data-theme="bruin-night"] .search.light{background:rgba(2,10,26,.3);color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(234,243,255,.2)}
+html[data-theme="bruin-night"] .search.light input{color:var(--sky-ink)}
+html[data-theme="bruin-night"] .search.light,
+html[data-theme="bruin-night"] .search.light input::placeholder,
+html[data-theme="bruin-night"] .inp::placeholder{color:var(--sky-muted)}
+html[data-theme="bruin-night"] .inp:focus{box-shadow:inset 0 0 0 2px #8BB8E8}
+html[data-theme="bruin-night"] .qrrow{background:var(--glass);box-shadow:inset 0 0 0 1px var(--glass-line)}
+html[data-theme="bruin-night"] .modal{background:#10294D;color:var(--sky-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 24px 60px rgba(0,0,0,.5)}
+html[data-theme="bruin-night"] .modal-scrim{background:rgba(2,8,20,.6)}
+html[data-theme="bruin-night"] .atoast{background:#24497C;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.4)}
+html[data-theme="bruin-night"] .admin .muted,html[data-theme="bruin-night"] .signin .muted,
+html[data-theme="bruin-night"] .lbl-a,html[data-theme="bruin-night"] .you,html[data-theme="bruin-night"] .roomlist em,html[data-theme="bruin-night"] .empty-a{opacity:.72}
+
+/* ======================= laundry identity ======================= */
+/* 1. Machine tiles (kept from the previous Bruin Night): a plain status badge, and a round front-loader door that
+      peeks in from the tile's right edge behind the text; in-use tiles add a slowly spinning dashed drum inside it. */
+html[data-theme="bruin-night"] .tile{overflow:hidden;isolation:isolate}
+html[data-theme="bruin-night"] .tile::before{content:"";position:absolute;z-index:-1;right:-12px;top:46px;width:48px;height:48px;border-radius:50%;border:2.5px solid rgba(255,255,255,.28);
+  background:radial-gradient(circle at 36% 34%,rgba(255,255,255,.22),rgba(255,255,255,.06) 46%,rgba(255,255,255,.02) 70%);box-shadow:inset 0 0 0 5px rgba(255,255,255,.08);pointer-events:none}
+html[data-theme="bruin-night"] .tile.t-unconf::before,
+html[data-theme="bruin-night"] .tile.t-unknown::before{border-color:rgba(10,30,51,.12);box-shadow:inset 0 0 0 5px rgba(10,30,51,.04);background:radial-gradient(circle at 36% 34%,rgba(255,255,255,.5),transparent 60%)}
+html[data-theme="bruin-night"] .tile.t-inuse::before{border-color:rgba(255,255,255,.4);box-shadow:inset 0 0 0 5px rgba(255,255,255,.1);background:radial-gradient(circle at 36% 34%,rgba(255,255,255,.3),rgba(255,255,255,.06) 50%,transparent 72%)}
+html[data-theme="bruin-night"] .tile.t-inuse::after{content:"";position:absolute;z-index:-1;right:-3px;top:55px;width:30px;height:30px;border-radius:50%;border:1.5px dashed rgba(255,255,255,.85);animation:bn-drum 9s linear infinite;pointer-events:none}
+/* stickers on the machine page: a rim like Westwood's, in night colors */
+html[data-theme="bruin-night"] .sticker{box-shadow:0 0 0 3px #081A35,0 0 0 5px rgba(234,243,255,.22)}
+html[data-theme="bruin-night"] .sticker.s-unconf{box-shadow:none}
+/* 2. Spinning drum: the timer porthole and the running-load card (styles.css stops it for reduced motion). */
+html[data-theme="bruin-night"] .bigtime{position:relative}
+html[data-theme="bruin-night"] .bigtime::after{content:"";position:absolute;right:-58px;top:2px;width:150px;height:150px;border-radius:50%;pointer-events:none;border:2px dashed rgba(139,184,232,.42);
+  background:radial-gradient(circle at 34% 30%,rgba(234,243,255,.26) 0 6px,rgba(234,243,255,0) 16px),radial-gradient(circle closest-side,rgba(139,184,232,.14) 0 78%,rgba(139,184,232,.05) 80% 100%);
+  box-shadow:inset 0 0 0 10px rgba(139,184,232,.08);animation:bn-drum 30s linear infinite}
+html[data-theme="bruin-night"] .runcard{isolation:isolate;overflow:hidden}
+html[data-theme="bruin-night"] .runcard::before{content:"";position:absolute;z-index:-1;width:150px;height:150px;right:-44px;top:-52px;border-radius:50%;border:2px dashed rgba(255,255,255,.32);pointer-events:none;animation:bn-drum 24s linear infinite}
+html[data-theme="bruin-night"] .runcard::after{content:"";position:absolute;z-index:-1;width:118px;height:118px;right:-28px;top:-36px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.3) 0 6px,rgba(255,255,255,0) 16px),radial-gradient(circle closest-side,rgba(255,255,255,.12) 0 96%,rgba(255,255,255,0) 100%)}
+@keyframes bn-drum{to{transform:rotate(360deg)}}
+
+/* Palette: the same status and accent colours as the day look (Westwood Sky).
+   Red is the day red #FB4141 (ink 4.7:1 on it; as a small dot on night glass 2.8:1). Error text on navy uses a light tint of it (#FF9A9A). */
