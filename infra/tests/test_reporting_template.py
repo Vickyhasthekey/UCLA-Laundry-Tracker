@@ -47,7 +47,8 @@ class ReportingTemplateTests(unittest.TestCase):
                                        ('PATCH', '/admin/machines/{code}'), ('POST', '/admin/machines/{code}/fixed'),
                                        ('POST', '/admin/machines'), ('POST', '/admin/machines/bulk'),
                                        ('POST', '/admin/reports/bulk'), ('POST', '/admin/rooms'),
-                                       ('POST', '/admin/reports/{id}/remove'), ('POST', '/admin/reports/{id}/restore')})
+                                       ('POST', '/admin/reports/{id}/remove'), ('POST', '/admin/reports/{id}/restore'),
+                                       ('GET', '/settings'), ('PUT', '/admin/settings')})
         for (method, path), properties in events.items():
             self.assertEqual(properties['ApiId'], {'Ref': 'Api'})
             if path.startswith('/admin'):
@@ -82,10 +83,13 @@ class ReportingTemplateTests(unittest.TestCase):
             json.dumps({'Fn::GetAtt': ['Machines', 'Arn']}): {'dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:UpdateItem', 'dynamodb:PutItem'},
             json.dumps({'Fn::Sub': '${Machines.Arn}/index/ByCode'}): {'dynamodb:Query'},
             json.dumps({'Fn::GetAtt': ['Reports', 'Arn']}): {'dynamodb:Scan', 'dynamodb:Query', 'dynamodb:UpdateItem'},
-            json.dumps({'Fn::Sub': '${Reports.Arn}/index/ByReportId'}): {'dynamodb:Query'}})
+            json.dumps({'Fn::Sub': '${Reports.Arn}/index/ByReportId'}): {'dynamodb:Query'},
+            json.dumps({'Fn::GetAtt': ['RateLimits', 'Arn']}): {'dynamodb:GetItem', 'dynamodb:PutItem'}})
+        settings = next(s for s in staff['Policies'][0]['Statement'] if s['Resource'] == {'Fn::GetAtt': ['RateLimits', 'Arn']})
+        self.assertEqual(settings['Condition'], {'ForAllValues:StringEquals': {'dynamodb:LeadingKeys': ['settings:staff']}})
         self.assertTrue(all(s['Effect'] == 'Allow' for s in staff['Policies'][0]['Statement']))
         env = staff['Environment']['Variables']
-        self.assertEqual(set(env), {'ROOMS_TABLE', 'MACHINES_TABLE', 'REPORTS_TABLE', 'STAFF_AUTH_DOMAIN', 'STAFF_CLIENT_ID'})
+        self.assertEqual(set(env), {'ROOMS_TABLE', 'MACHINES_TABLE', 'REPORTS_TABLE', 'SETTINGS_TABLE', 'STAFF_AUTH_DOMAIN', 'STAFF_CLIENT_ID'})
         self.assertEqual(self.template['Resources']['StaffLogs']['Properties'],
                          {'LogGroupName': {'Fn::Sub': '/aws/lambda/${Staff}'}, 'RetentionInDays': 7})
 

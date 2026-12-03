@@ -1,6 +1,6 @@
 // Staff and inventory API (docs/staff-api.md). Pure request handling; storage is injected.
 import {
-  ApiError, adminStatus, bulkMachines, bulkReports, byNumber, days, isCode, isRoomId, machinePatch, newMachine, newRoom, removeReason,
+  ApiError, adminStatus, settingsBody, toSettings, bulkMachines, bulkReports, byNumber, days, isCode, isRoomId, machinePatch, newMachine, newRoom, removeReason,
   toAdminReport, toFloorPlan, toLayoutMachine,
 } from './validate.mjs';
 
@@ -8,7 +8,7 @@ const DAY_MS = 86400000;
 const MAX_BODY = 4096;
 
 /**
- * store: getRoom, putRoom, listMachines, findMachine, updateMachine, putMachine, markMachineFixed,
+ * store: getSettings, putSettings, getRoom, putRoom, listMachines, findMachine, updateMachine, putMachine, markMachineFixed,
  *        listReportsSince, findReport, setReportAdminStatus, listMachineReports, resolveReport
  * config: { authDomain, clientId, region }
  */
@@ -73,6 +73,14 @@ export function createApp({ store, config, now = () => Date.now(), log = () => {
   }
 
   const routes = {
+    'GET /settings': async () => respond(200, toSettings(await store.getSettings())),
+
+    'PUT /admin/settings': async ({ event, email }) => {
+      const settings = settingsBody(parseBody(event));
+      await store.putSettings(settings, email, new Date(now()).toISOString());
+      return respond(200, settings);
+    },
+
     'GET /staff-config': async () => respond(200, { authDomain: config.authDomain, clientId: config.clientId, region: config.region }),
 
     'GET /rooms/{roomId}/layout': async ({ params }) => {

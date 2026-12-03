@@ -7,6 +7,7 @@ import * as A from '../lib/actions';
 import { openWash, washText, washToast } from '../lib/wash';
 import { RoomRow } from './Screen';
 import { RateTray } from './RateTray';
+import { FloorMap } from '../components/FloorMap';
 import type { InfoTopic, LoadPrefs, Machine } from '../types';
 
 const GROUPS: [string, keyof Omit<LoadPrefs, 'avoid'>, string[]][] = [
@@ -49,8 +50,23 @@ function WashSheet({ m }: { m?: Machine }) {
   </Sheet>;
 }
 
+/** Where a machine is: its spot, stack and the room's floor map, over the current screen. */
+function LocationSheet({ m }: { m: Machine }) {
+  const R = room(m.room);
+  return (
+    <Sheet label={`Where ${mName(m)} is`} onClose={closeSheet}>
+      <h2 className="sh-title">{mName(m)}</h2>
+      <p className="body m0">{m.loc}{m.stack ? ` · ${m.stack}` : ''} · {R.name}</p>
+      {R.hasMap ? <div className="mapcard locmap"><FloorMap roomId={m.room} selected={m.id} onPick={x => { if (x.id !== m.id) { closeSheet(); go('machine', { id: x.id }); } }} /></div>
+        : <p className="sm muted">This room isn’t mapped yet.</p>}
+      <Btn full onClick={closeSheet}>Done</Btn>
+    </Sheet>
+  );
+}
+
 export function SheetHost() {
   const s = UI.sheet; if (!s) return null;
+  if (s.type === 'location') { const m = s.id ? byId(s.id) : undefined; return m ? <LocationSheet m={m} /> : null; }
   if (s.type === 'rooms') {
     const live = UI.live;
     return (

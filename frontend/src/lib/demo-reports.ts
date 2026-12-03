@@ -3,6 +3,7 @@
 // the reports are merged into what the API returns, in this browser only. Same reports on every load.
 import type { Report } from './reporting-api';
 import type { StaffReport } from './staff';
+import { settings } from './settings';
 
 export const DEMO_REPORTS = 1000;
 const KEY = 'laundry-demo-reports', DAY = 864e5;
@@ -37,7 +38,9 @@ export const editDemo = (id: string, e: Partial<Pick<StaffReport, 'adminStatus' 
 /** 1,000 reports over the last 30 days across these machines; a few machines are "lemons". */
 export function demoReports(machines: { id: string; kind: 'washer' | 'dryer'; room: string }[], now = Date.now()): DemoReport[] {
   if (!machines.length) return [];
-  const day = Math.floor(now / DAY), key = day + ':' + machines.map(m => m.id).sort().join(',');
+  // All 1,000 fall inside the archive window (up to 30 days), so none are archived.
+  const span = Math.max(1, Math.min(30, settings.archiveDays)), today = new Date(now); today.setHours(0, 0, 0, 0);
+  const key = today.getTime() + ':' + span + ':' + machines.map(m => m.id).sort().join(',');
   if (cache?.key !== key) {
     // Each machine has its own seeded generator, so a report id always means the same report,
     // whatever order or set of machines the app has loaded.
@@ -50,7 +53,7 @@ export function demoReports(machines: { id: string; kind: 'washer' | 'dryer'; ro
     list.forEach((m, i) => {
       const r = rng(seedOf(m.id)), lemon = r() < 0.12;
       for (let k = 0; k < counts[i]; k++) {
-        const daysAgo = Math.floor(Math.pow(r(), 1.3) * 30), d = new Date((day - daysAgo) * DAY);
+        const daysAgo = Math.min(span - 1, Math.floor(Math.pow(r(), 1.3) * span)), d = new Date(today); d.setDate(d.getDate() - daysAgo);
         d.setHours(HOURS[Math.floor(r() * HOURS.length)], Math.floor(r() * 60), 0, 0);
         const at = Math.min(d.getTime(), now - 60e3), problem = r() < (lemon ? 0.55 : 0.22);
         const age = (now - at) / DAY, fixed = problem && age > 2 && r() < 0.75, fixAt = fixed ? new Date(at + (2 + r() * 46) * 36e5).toISOString() : null;

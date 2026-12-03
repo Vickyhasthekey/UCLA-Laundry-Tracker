@@ -43,16 +43,28 @@ async function remaining(device, ip) {
   return Math.max(0, Math.min(...daily.map(([, limit], i) => limit - counts[i])));
 }
 /** This machine's reports from the last 30 days (key: machineId, reportKey starts with createdAt). */
+/** Staff's archive window (admin Settings): reports older than this don't count. Read at most once a minute. */
+let archive = { days: EVIDENCE_DAYS, at: 0 };
+async function archiveDays() {
+  if (Date.now() - archive.at < 60e3) return archive.days;
+  try {
+    const item = (await db.send(new GetCommand({TableName:table,Key:{bucketKey:'settings:staff'}}))).Item;
+    const n = Number(item?.archiveDays);
+    archive = { days: Number.isInteger(n) && n >= 1 && n <= 365 ? n : EVIDENCE_DAYS, at: Date.now() };
+  } catch { archive = { ...archive, at: Date.now() }; }
+  return archive.days;
+}
 async function evidence(m) {
   if (!process.env.REPORTS_TABLE || !m.machineId) return null;
-  const since = new Date(Date.now() - EVIDENCE_DAYS * 86400000).toISOString();
+  const days = await archiveDays();
+  const since = new Date(Date.now() - days * 86400000).toISOString();
   const items = []; let ExclusiveStartKey;
   do {
     const page = await db.send(new QueryCommand({TableName:process.env.REPORTS_TABLE,KeyConditionExpression:'machineId = :m AND reportKey >= :since',
       ExpressionAttributeValues:{':m':m.machineId,':since':since},ProjectionExpression:'outcome, setting, symptoms, symptom, createdAt, undoneAt',ExclusiveStartKey}));
     items.push(...(page.Items || [])); ExclusiveStartKey = page.LastEvaluatedKey;
   } while (ExclusiveStartKey && items.length < 2000);
-  return summarize(m.type, items);
+  return summarize(m.type, items, Date.now(), days);
 }
 /** Answers to tag-only questions, kept 24 h in the rate-limit table (its TTL deletes them). */
 const cache = {

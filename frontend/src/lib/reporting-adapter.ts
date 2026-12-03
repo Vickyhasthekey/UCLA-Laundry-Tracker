@@ -4,6 +4,7 @@ import type { ApiLoad, ClothesTips, DeviceSettings, LoadProfile, LoadsResponse, 
 import { HEDRICK_ROOM } from './hedrick-layout';
 import { S } from '../store';
 import { asPublic, demoReports, demoReportsOn } from './demo-reports';
+import { isArchived } from './settings';
 import { reporting, submission, describeReport, type Machine, type Report, type Submission } from './reporting-api';
 
 const status: Record<Machine['status'], MachineStatus> = { works: 'working', caution: 'caution', broken: 'out_of_order', unknown: 'unknown' };
@@ -39,9 +40,10 @@ async function detail(code: string): Promise<MachineDetail> {
   const result = await reporting.machine(code), machine = result.machine;
   kinds.set(code, machine.type);
   // /demo: add this machine's generated reports (still active ones), newest first.
-  const all = !demoReportsOn() ? result.recentReports : [...result.recentReports,
+  const all = (!demoReportsOn() ? result.recentReports : [...result.recentReports,
     ...demoReports(S.machines.filter(m => m.live)).filter(x => x.machineCode === code && !x.undoneAt).map(asPublic)]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+    .filter(r => !isArchived(r.createdAt)); // older reports are archived (admin Settings)
   return { ...summary(machine), roomId: machine.roomId, roomName: '', location: '', stackLabel: '', washId: '',
     statusUpdatedAt: machine.lastReportAt || '', lastReportAt: machine.lastReportAt, confidence: 1, staffNote: null,
     openReportId: null, cycleMinutes: 0, best: null, samples: 0, settings: workedBySetting(all), history: [], reportCount: all.length,

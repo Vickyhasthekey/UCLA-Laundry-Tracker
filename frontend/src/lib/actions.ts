@@ -46,7 +46,7 @@ export async function startLoad(m: Machine, setting: Setting, durationMinutes?: 
 }
 export function addTime(load: Load, min = 9) {
   if (!Number.isInteger(min) || min < 1 || min > 30 || load.endsAt + min * M - load.startedAt > 240 * M) { toast('Timer limit is 240 minutes.'); return; }
-  load.endsAt += min * M; load.setting.extra = (load.setting.extra || 0) + min;
+  load.endsAt += min * M; load.setting.extra = (load.setting.extra || 0) + min; load.addedMin = (load.addedMin || 0) + min;
   const m = byId(load.machineId); if (m && m.mine === load.id) m.endsAt = load.endsAt;
   if (load.push) void armPush(load, true); // move the alert to the new end time
 
@@ -63,18 +63,28 @@ export function cancelLoad(load: Load) {
   else { UI.app.tab = 'loads'; UI.app.stack = []; }
   toast('Timer cancelled'); persistState();
 }
-export function finishLoad(load: Load) {
+/** `skipAhead` (the demo's Finish my loads) acts as if the timer ran out: the load keeps its planned length. */
+export function finishLoad(load: Load, skipAhead = false) {
   // Finished early (e.g. "Finish my loads"): the alert would come late, so cancel it.
   if (load.push && load.endsAt > now() + 30e3) { load.push = false; void P.unschedule(load.id).catch(() => {}); }
-  load.done = true; load.doneAt = now(); load.endsAt = Math.min(load.endsAt, now());
+  load.done = true; load.doneAt = now(); if (!skipAhead) load.endsAt = Math.min(load.endsAt, now());
   const m = byId(load.machineId); if (m && m.mine === load.id) Object.assign(m, { ...(m.live ? {} : { status: m.status === 'inuse' ? load.previousStatus || 'free' : m.status }), mine: null, endsAt: null, updatedAt: now() });
   // The QR website has no lock screen: say it on the page instead.
   if (load.ping) { if (m?.live) toast(`Your timer for ${mName(m)} has finished. Check the machine.`); else if (UI.surface === 'web') toast(`${m ? mName(m) : 'Your load'} is done`); else UI.lock = { loadId: load.id }; }
   persistState();
 }
-export function finishAll() { const run = S.loads.filter(l => !l.done); if (!run.length) { toast('No timers running. Start one first.'); return; } run.forEach(finishLoad); emit(); }
+export function finishAll() { const run = S.loads.filter(l => !l.done); if (!run.length) { toast('No timers running. Start one first.'); return; } run.forEach(l => finishLoad(l, true)); emit(); }
+
+/** Keep a finished timer for the My loads "This week" stats (lib/weekstats.ts). */
+function record(load: Load, rating?: Rating) {
+  if (!load.done) return; // cancelled or still running: not a finished load
+  const endedAt = load.doneAt ?? Math.min(load.endsAt, now());
+  S.history.unshift({ kind: load.kind, machineId: load.machineId, ...(rating ? { rating } : {}), minutes: Math.round((load.endsAt - load.startedAt) / M), at: now(), startedAt: load.startedAt, endedAt, addedMin: load.addedMin || 0, live: !!byId(load.machineId)?.live });
+  if (S.history.length > 200) S.history.length = 200;
+}
 
 export function dismissTimer(load: Load, report = false) {
+  record(load);
   S.loads = S.loads.filter(l => l.id !== load.id); UI.sheet = null;
   if (report) go('report', { id:load.machineId }); else emit();
   persistState();
@@ -115,7 +125,7 @@ export function rate(load: Load, value: Rating) {
   const m = byId(load.machineId); if (!m) return;
   const s = shortSetting(load.kind, load.setting);
   const good = value === 'dry' || value === 'worked';
-  S.history.unshift({ kind: load.kind, machineId: m.id, rating: value, minutes: Math.round((load.endsAt - load.startedAt) / M), at: now() });
+  record(load, value);
   S.loads = S.loads.filter(l => l !== load);
   UI.sheet = null;
   const thanks = good ? `Thanks! Added to ${mName(m)}’s reports` : `Thanks. Others will see this on ${mName(m)}`;
@@ -131,6 +141,13 @@ export function rate(load: Load, value: Rating) {
   m.reports.unshift(report(good ? 'worked' : 'problem', text));
   if (!good && value !== 'problem') addIssue(m, value === 'hot' ? 'Too hot' : 'Still wet');
   if (value !== 'problem') toast(thanks); else emit();
+}
+
+/** Live dryers: "How dry?" kept on this device for the weekly stats only (nothing is sent). */
+export function rateLocal(load: Load, value: Rating) {
+  record(load, value);
+  S.loads = S.loads.filter(l => l.id !== load.id); UI.sheet = null;
+  toast('Saved to My loads'); persistState();
 }
 
 function toInbox(m: Machine, problem: string, details: string, setting?: string, status: AdminReport['status'] = 'New') {

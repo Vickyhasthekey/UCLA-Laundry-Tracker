@@ -14,6 +14,9 @@ async function all(db, Command, input) {
   return items;
 }
 
+/** Shared with the tips Lambda (infra/features), which reads archiveDays for its report counts. */
+export const SETTINGS_KEY = 'settings:staff';
+
 export function createStore({ db, tables }) {
   const machineKey = m => ({ roomId: m.roomId, machineId: m.machineId });
   const reportKey = r => ({ machineId: r.machineId, reportKey: r.reportKey });
@@ -103,6 +106,14 @@ export function createStore({ db, tables }) {
         UpdateExpression: 'ADD reportVersion :one', ConditionExpression: 'attribute_exists(machineId)',
         ExpressionAttributeValues: { ':one': 1 },
       });
+    },
+
+    /** App-wide staff settings (one item in the rate-limit table, no TTL). */
+    async getSettings() {
+      return (await db.send(new GetCommand({ TableName: tables.settings, Key: { bucketKey: SETTINGS_KEY } }))).Item ?? null;
+    },
+    async putSettings(settings, by, at) {
+      await db.send(new PutCommand({ TableName: tables.settings, Item: { bucketKey: SETTINGS_KEY, ...settings, updatedBy: by, updatedAt: at } }));
     },
 
     /** New room; false if one with that id already exists. */

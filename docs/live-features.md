@@ -147,6 +147,13 @@ URL are retained. No manual AWS Console configuration is required.
   prompt without writing a report or changing shared machine health.
 - Mobile screens tested at 390 by 844 without horizontal overflow.
 
+## Report archive window
+
+Staff set how long reports stay up on `/admin` → Settings (default 30 days). Older reports are archived:
+off machine pages and the inbox tabs (Archived tab instead), left out of What worked, Insights and the AI
+tips' report counts. Machine status already uses only the last 3 days. Demo data always fits inside the
+window, so `/demo` keeps all 1,000 reports.
+
 ## Demo data for presentations
 
 Opening the site at `/demo` mixes 1,000 generated reports (last 30 days, every live machine) into
@@ -154,3 +161,6 @@ what the API returns, in that browser tab only: Best setting cards, recent repor
 and Insights. They stay on for the tab (e.g. `/admin` after `/demo`) with a "Demo data · Turn off"
 banner. Nothing is sent to the server; staff actions on demo reports change only that browser
 (`frontend/src/lib/demo-reports.ts`). The same reports appear on every load.
+Machines the API calls unknown also get a status from their demo reports in the last 3 days
+(reported working, mixed reports, or problem reported, marked "demo data"), so the room map and counts
+are filled; real and staff statuses are kept.

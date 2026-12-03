@@ -627,3 +627,8 @@ button.sc-tile{cursor:pointer}
 .pin-on .ibtn{background:var(--ub,#2774AE);color:#fff}
 .locsec{margin-top:4px}
 html[data-theme] .pin-on .ibtn{background:var(--ub,#2774AE);color:#fff}
+.locmap{margin:4px 0 8px}
+.set-card{display:grid;gap:12px;max-width:640px;padding:22px}
+.set-card h2{margin:0;font-size:19px}
+.set-row{display:flex;gap:10px;align-items:center}
+.set-row .inp{max-width:120px}

@@ -7,6 +7,7 @@ import { ApiError } from '../lib/transport';
 import { describeReport } from '../lib/reporting-api';
 import { refreshRoom, syncLive } from '../lib/live';
 import { demoReports, demoReportsOn, editDemo } from '../lib/demo-reports';
+import { isArchived, loadSettings, settings } from '../lib/settings';
 import { staff, type RemoveReason, type BulkEdit, type BulkResult, type MachineEdit, type ReportAdminStatus, type StaffReport, type StaffStatus } from '../lib/staff';
 import { FEED_DAYS, problemLabel, type Fact } from '../lib/insights';
 import type { AdminReport, AdminStatus, Kind, Machine, Status } from '../types';
@@ -26,7 +27,7 @@ async function run(fn: () => Promise<unknown>, rooms: string[] = []): Promise<st
 }
 
 function toAdmin(r: StaffReport): AdminReport {
-  return { id: r.id, machineId: r.machineCode, problem: describeReport({ ...r, setting: r.setting || undefined }), details: '', at: Date.parse(r.createdAt) || 0, status: ADMIN_LABEL[r.adminStatus] || 'New', removedReason: r.removedReason ?? null, demo: 'demo' in r };
+  return { id: r.id, machineId: r.machineCode, problem: describeReport({ ...r, setting: r.setting || undefined }), details: '', at: Date.parse(r.createdAt) || 0, status: ADMIN_LABEL[r.adminStatus] || 'New', removedReason: r.removedReason ?? null, demo: 'demo' in r, archived: isArchived(r.createdAt) };
 }
 
 /** Every report from the last 30 days, for the Insights page; `at` is when it was last loaded. */
@@ -34,13 +35,14 @@ export const feed: { facts: Fact[]; at: number } = { facts: [], at: 0 };
 export function toFact(r: StaffReport): Fact {
   const problem = r.outcome === 'problem';
   return { id: r.id, machineId: r.machineCode, roomId: r.roomId, at: Date.parse(r.createdAt) || 0, problem,
-    labels: problem ? r.symptoms.map(problemLabel) : [], status: ADMIN_LABEL[r.adminStatus] || 'New', byStudent: r.resolvedBy === 'student', removed: r.adminStatus === 'removed', setting: r.setting, removedReason: r.removedReason ?? null, fixedAt: r.fixedAt ? Date.parse(r.fixedAt) || null : null };
+    labels: problem ? r.symptoms.map(problemLabel) : [], status: ADMIN_LABEL[r.adminStatus] || 'New', byStudent: r.resolvedBy === 'student', removed: r.adminStatus === 'removed', archived: isArchived(r.createdAt), setting: r.setting, removedReason: r.removedReason ?? null, fixedAt: r.fixedAt ? Date.parse(r.fixedAt) || null : null };
 }
 
 /** One request feeds both pages: the inbox (problems; reports the student undid are left out) and Insights. */
 export async function loadInbox(): Promise<string | null> {
   try {
-    const { reports: real } = await staff.reports(FEED_DAYS);
+    // The archive window plus 60 days, so archived reports stay reachable in the Archived tab.
+    const { reports: real } = await staff.reports(Math.min(400, Math.max(FEED_DAYS, settings.archiveDays + 60)));
     // /demo: 1,000 generated reports join the real ones (this browser only).
     const reports = demoReportsOn() ? [...real, ...demoReports(S.machines.filter(m => m.live))].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : real;
     S.adminReports = reports.filter(r => r.outcome === 'problem' && r.resolvedBy !== 'student').map(toAdmin);
@@ -139,3 +141,10 @@ export function sampleBulkStatus(ms: Machine[], choice: Status, note: string) { 
 export function sampleBulkFixed(ms: Machine[]) { for (const m of ms) Local.markFixed(m); emit(); }
 export function sampleBulkReports(rs: AdminReport[], status: AdminStatus) { for (const r of rs) r.status = status; emit(); }
 export function sampleRemove(rs: AdminReport[], reason: string | null) { for (const r of rs) { r.status = reason ? 'Removed' : 'New'; r.removedReason = reason; } emit(); }
+
+/** Admin Settings: how long reports stay up. Reloads everything so the new window applies right away. */
+export async function saveArchiveDays(days: number): Promise<string | null> {
+  try { const s = await staff.saveSettings(days); settings.archiveDays = s.archiveDays; } catch (e) { return message(e); }
+  await loadSettings(); await syncLive(); await loadInbox();
+  return null;
+}

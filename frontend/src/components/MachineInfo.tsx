@@ -76,7 +76,6 @@ export function SettingCard({ m, set, onSet }: { m: Machine; set?: Setting; onSe
   const extras = EXTRAS[m.kind], dryer = m.kind === 'dryer';
   const extraLabel = (e: number) => e ? `+${e}` : 'None';
   const pick = (heat: Heat) => { if (!onSet) return; const r = rowFor(m, heat); onSet({ heat, extra: !live && r && r.d ? r.extra : set?.extra ?? 0 }); };
-  const unit = 'worked';
   return (
     <div className="card setcard">
       <div className="sc-top"><b>Best setting</b>
@@ -93,7 +92,7 @@ export function SettingCard({ m, set, onSet }: { m: Machine; set?: Setting; onSe
           const body = <>
             {isBest ? <span className="sc-badge">Best</span> : null}
             <span className="sc-name">{heatShort(r.heat)}</span>
-            <span className="sc-val">{r.d ? <>{live ? r.n : `${r.n}/${r.d}`}{live ? <em>{unit}</em> : null}</> : <em>None yet</em>}</span>
+            <span className="sc-val">{r.d ? (live ? r.n : `${r.n}/${r.d}`) : <em>None yet</em>}</span>
             <span className="sc-bar"><i style={{ width: `${Math.round(ratio * 100)}%` }} /></span>
           </>;
           return onSet

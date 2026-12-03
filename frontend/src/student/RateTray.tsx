@@ -7,8 +7,15 @@ import type { Load, Rating } from '../types';
 /** "How dry?" / "How did it go?" after a load finishes. */
 export function RateTray({ load, sheetMode }: { load: Load; sheetMode?: boolean }) {
   const m = byId(load.machineId); if (!m) return null;
-  if (m.live) return <div className={'tray' + (sheetMode ? ' insheet' : '')}><div className="tq"><b>Your timer has finished</b><span>Check {mName(m)} to see whether the cycle is actually done.</span></div><div className="row2"><Btn kind="yellow" full onClick={() => A.dismissTimer(load, true)}>Report how it went</Btn><Btn kind="dark" full onClick={() => A.dismissTimer(load)}>Dismiss</Btn></div></div>;
   const opts: [Rating, string, string][] | null = load.kind === 'dryer' ? [['soaking', 'Soaking', 'droplet'], ['damp', 'Damp', 'droplet'], ['dry', 'Dry', 'check'], ['hot', 'Too hot', 'flame']] : null;
+  // Live dryers: "How dry?" only feeds this device's My loads stats; reports still go through the form.
+  if (m.live) return (
+    <div className={'tray' + (sheetMode ? ' insheet' : '')}>
+      <div className="tq"><b>{opts ? 'Your timer has finished · how dry?' : 'Your timer has finished'}</b><span>{opts ? `Check ${mName(m)} first. Your answer stays on this device for My loads.` : `Check ${mName(m)} to see whether the cycle is actually done.`}</span></div>
+      {opts ? <div className="rate4">{opts.map(([v, l, ic]) => <button type="button" key={v} onClick={() => A.rateLocal(load, v)}>{I(ic, 18)}<span>{l}</span></button>)}</div> : null}
+      <div className="row2"><Btn kind="yellow" full onClick={() => A.dismissTimer(load, true)}>Report how it went</Btn><Btn kind="dark" full onClick={() => A.dismissTimer(load)}>Dismiss</Btn></div>
+    </div>
+  );
   const problem = () => { A.rate(load, 'problem'); go('report', { id: m.id }); };
   return (
     <div className={'tray' + (sheetMode ? ' insheet' : '')}>

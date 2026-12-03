@@ -32,6 +32,9 @@ function fakeStore() {
   const copy = x => structuredClone(x);
   return {
     rooms, machines, reports, calls,
+    settings: null,
+    async getSettings() { return copy(this.settings); },
+    async putSettings(v, by, at) { this.settings = { bucketKey: 'settings:staff', ...v, updatedBy: by, updatedAt: at }; },
     async getRoom(id) { return copy(rooms.get(id) ?? null); },
     async putRoom(item) { if (rooms.has(item.roomId)) return false; rooms.set(item.roomId, copy(item)); return true; },
     async listMachines(roomId) { return copy(machines.filter(m => m.roomId === roomId)); },
@@ -134,7 +137,7 @@ test('reports inbox is newest first, filtered by days, and derives resolvedBy', 
   assert.doesNotMatch(JSON.stringify(result.body), /secret-|deviceHash/);
   assert.deepEqual((await call('GET /admin/reports', { query: { days: '1' } })).body.reports.map(r => r.id), ['r1', 'r4']);
   assert.equal((await call('GET /admin/reports', { query: { days: '30' } })).body.reports.length, 5);
-  for (const bad of ['0', '31', 'abc', '1.5']) assert.equal((await call('GET /admin/reports', { query: { days: bad } })).status, 400, bad);
+  for (const bad of ['0', '401', 'abc', '1.5']) assert.equal((await call('GET /admin/reports', { query: { days: bad } })).status, 400, bad);
 });
 
 test('PATCH report sets adminStatus and validates it', async () => {
@@ -413,4 +416,18 @@ test('remove and restore write the expressions Grace\'s API relies on', async ()
   assert.match(sent[1].ConditionExpression, /adminStatus = :removed/);
   assert.equal(sent[2].UpdateExpression, 'ADD reportVersion :one');
   assert.equal(sent[2].TableName, 'M');
+});
+
+test('archive days: 30 by default, staff can change it, and it is public for the app', async () => {
+  const { call, store } = setup();
+  assert.deepEqual((await call('GET /settings', { auth: null })).body, { archiveDays: 30 });
+  const res = await call('PUT /admin/settings', { body: { archiveDays: 14 } });
+  assert.equal(res.status, 200); assert.deepEqual(res.body, { archiveDays: 14 });
+  assert.equal(store.settings.updatedBy, 'staff@g.ucla.edu');
+  assert.deepEqual((await call('GET /settings', { auth: null })).body, { archiveDays: 14 });
+  for (const archiveDays of [0, 366, 7.5, '14', null]) assert.equal((await call('PUT /admin/settings', { body: { archiveDays } })).status, 400, String(archiveDays));
+  assert.equal((await call('PUT /admin/settings', { body: { archiveDays: 14, extra: 1 } })).status, 400);
+  assert.equal((await call('PUT /admin/settings', { body: { archiveDays: 14 }, auth: null })).status, 401);
+  assert.equal((await call('GET /admin/reports', { query: { days: '120' } })).status, 200, 'the inbox can read past a long archive window');
+  assert.equal((await call('GET /admin/reports', { query: { days: '401' } })).status, 400);
 });

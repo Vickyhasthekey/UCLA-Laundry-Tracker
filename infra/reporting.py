@@ -100,6 +100,7 @@ STAFF_ROUTES = [('StaffConfig', 'GET', '/staff-config', False), ('RoomLayout', '
                 ('AdminBulkMachines', 'POST', '/admin/machines/bulk', True),
                 ('AdminBulkReports', 'POST', '/admin/reports/bulk', True),
                 ('AdminRemoveReport', 'POST', '/admin/reports/{id}/remove', True),
+                ('Settings', 'GET', '/settings', False), ('AdminSettings', 'PUT', '/admin/settings', True),
                 ('AdminRestoreReport', 'POST', '/admin/reports/{id}/restore', True),
                 ('AdminCreateRoom', 'POST', '/admin/rooms', True)]
 STAFF_LOCAL_URLS = ['http://localhost:5175/admin', 'http://localhost:5177/admin']
@@ -151,6 +152,7 @@ def add_staff(template):
             'CodeUri': str(ROOT / 'infra/staff/build'), 'Timeout': 15, 'MemorySize': 256,
             'Environment': {'Variables': {
                 'ROOMS_TABLE': {'Ref': 'Rooms'}, 'MACHINES_TABLE': {'Ref': 'Machines'}, 'REPORTS_TABLE': {'Ref': 'Reports'},
+                'SETTINGS_TABLE': {'Ref': 'RateLimits'},
                 'STAFF_AUTH_DOMAIN': auth_domain, 'STAFF_CLIENT_ID': {'Ref': 'StaffUserPoolClient'}}},
             'Policies': [{'Statement': [
                 {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:UpdateItem', 'dynamodb:PutItem'],
@@ -160,7 +162,10 @@ def add_staff(template):
                 {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource': {'Fn::Sub': '${Machines.Arn}/index/ByCode'}},
                 {'Effect': 'Allow', 'Action': ['dynamodb:Scan', 'dynamodb:Query', 'dynamodb:UpdateItem'],
                  'Resource': {'Fn::GetAtt': ['Reports', 'Arn']}},
-                {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource': {'Fn::Sub': '${Reports.Arn}/index/ByReportId'}}]}],
+                {'Effect': 'Allow', 'Action': ['dynamodb:Query'], 'Resource': {'Fn::Sub': '${Reports.Arn}/index/ByReportId'}},
+                # One settings item (archive days) in the rate-limit table.
+                {'Effect': 'Allow', 'Action': ['dynamodb:GetItem', 'dynamodb:PutItem'], 'Resource': {'Fn::GetAtt': ['RateLimits', 'Arn']},
+                 'Condition': {'ForAllValues:StringEquals': {'dynamodb:LeadingKeys': ['settings:staff']}}}]}],
             'Events': {name: event(method, path, staff_only) for name, method, path, staff_only in STAFF_ROUTES}}}
     resources['StaffLogs'] = {'Type': 'AWS::Logs::LogGroup', 'Properties': {
         'LogGroupName': {'Fn::Sub': '/aws/lambda/${Staff}'}, 'RetentionInDays': 7}}

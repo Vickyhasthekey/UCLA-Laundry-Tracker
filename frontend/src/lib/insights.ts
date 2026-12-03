@@ -14,6 +14,7 @@ export interface Fact {
   removed?: boolean;       // staff removed it (spam, duplicate…): left out of every count
   setting?: string | null; // what a "worked fine" report used
   removedReason?: string | null;
+  archived?: boolean;      // older than the archive window: left out of every count
 }
 
 export const DAY = 864e5;
@@ -31,7 +32,7 @@ function dayStart(now: number, back: number) { const d = new Date(startOfDay(now
 /** Reports from the last `days` calendar days (today included), in one room or all. */
 export function inRange(facts: Fact[], days: number, room: string, now: number, offset = 0) {
   const from = dayStart(now, days - 1 + offset), to = offset ? dayStart(now, offset - 1) : Infinity;
-  return facts.filter(f => !f.byStudent && !f.removed && f.at >= from && f.at < to && (room === 'all' || f.roomId === room));
+  return facts.filter(f => !f.byStudent && !f.removed && !f.archived && f.at >= from && f.at < to && (room === 'all' || f.roomId === room));
 }
 
 /** Problem reports in the range before this one, or null when the feed doesn't reach back that far. */

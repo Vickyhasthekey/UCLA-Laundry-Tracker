@@ -15,8 +15,8 @@ const HEAT = {
  * Counts from a machine's reports: "worked fine" per setting over 30 days, problems over 7 days.
  * Reports the student undid are left out. Returns null when there is nothing to tell the model.
  */
-export function summarize(type, reports, now = Date.now()) {
-  const sinceWorked = now - EVIDENCE_DAYS * DAY_MS, sinceProblem = now - PROBLEM_DAYS * DAY_MS;
+export function summarize(type, reports, now = Date.now(), days = EVIDENCE_DAYS) {
+  const sinceWorked = now - days * DAY_MS, sinceProblem = now - PROBLEM_DAYS * DAY_MS;
   const workedFine = {}, problems = {};
   for (const r of reports) {
     const at = Date.parse(r.createdAt);
@@ -31,7 +31,7 @@ export function summarize(type, reports, now = Date.now()) {
     }
   }
   if (!Object.keys(workedFine).length && !Object.keys(problems).length) return null;
-  return { days: EVIDENCE_DAYS, workedFineBySetting: sorted(workedFine), problemsReportedLast7Days: sorted(problems) };
+  return { days, workedFineBySetting: sorted(workedFine), problemsReportedLast7Days: sorted(problems) };
 }
 const sorted = o => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 

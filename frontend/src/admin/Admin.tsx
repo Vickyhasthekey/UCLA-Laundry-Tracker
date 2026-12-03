@@ -12,8 +12,9 @@ import { finishSignIn, signIn, signOut, staffEmail, type RemoveReason, type Spot
 import { openWash, washText, washToast } from '../lib/wash';
 import * as A from '../lib/actions';
 import * as L from './staffActions';
+import { settings } from '../lib/settings';
 import { Insights } from './Insights';
-import type { AdminPage, AdminStatus, Kind, Machine, Status } from '../types';
+import type { AdminPage, AdminReport, AdminStatus, Kind, Machine, Status } from '../types';
 
 /** True when this build talks to the API: real sign-in and data. */
 const LIVE = apiEnabled;
@@ -98,13 +99,15 @@ function SkeletonRows() {
 }
 
 const OPEN: AdminStatus[] = ['New', 'Needs a check'];
-const TABS = ['Open', ...RSTAT, 'Removed', 'All'];
-const inTab = (st: AdminStatus, tab: string) => tab === 'All' ? st !== 'Removed' : tab === 'Open' ? OPEN.includes(st) : st === tab;
+const TABS = ['Open', ...RSTAT, 'Removed', 'Archived', 'All'];
+/** Archived reports (older than the archive window) only show in the Archived tab. */
+const inTab = (r: AdminReport, tab: string) => tab === 'Archived' ? !!r.archived && r.status !== 'Removed'
+  : r.archived ? false : tab === 'All' ? r.status !== 'Removed' : tab === 'Open' ? OPEN.includes(r.status) : r.status === tab;
 const showRemove = (ids: string[]) => { UI.modal = { type: 'remove', ids }; emit(); };
 /** The inbox as filtered now (tab and room), newest first. The report page steps through this list. */
 function inboxList() {
   const tab = UI.admin.tab, rid = UI.admin.inboxRoom || 'all';
-  return S.adminReports.filter(r => inTab(r.status, tab) && (rid === 'all' || byId(r.machineId)?.room === rid)).sort((a, b) => b.at - a.at);
+  return S.adminReports.filter(r => inTab(r, tab) && (rid === 'all' || byId(r.machineId)?.room === rid)).sort((a, b) => b.at - a.at);
 }
 
 function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promise<void> }) {
@@ -137,7 +140,7 @@ function Inbox({ loading, refresh }: { loading?: boolean; refresh?: () => Promis
         {refresh ? <span className="row8"><span className="sm muted" aria-live="polite">{busy ? 'Updating…' : L.feed.at ? `Updated ${ago(L.feed.at)}` : ''}</span><button type="button" className={'rbtn light' + (busy ? ' busy' : '')} aria-label="Refresh reports" title="Refresh reports" disabled={busy} onClick={reload}>{I('refresh', 18)}</button></span> : null}
       </header>
       <div className="ins-filters">
-        <div className="chips">{TABS.map(t => <Chip key={t} sel={tab === t} count={loading ? undefined : all.filter(r => inTab(r.status, t)).length} onClick={() => { UI.admin.tab = t; emit(); }}>{t}</Chip>)}</div>
+        <div className="chips">{TABS.map(t => <Chip key={t} sel={tab === t} count={loading ? undefined : all.filter(r => inTab(r, t)).length} onClick={() => { UI.admin.tab = t; emit(); }}>{t}</Chip>)}</div>
         <label className="ins-select"><span className="sr">Room</span><select value={rid} onChange={e => { UI.admin.inboxRoom = e.target.value; emit(); }}><option value="all">All rooms</option>{allRooms().map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
       </div>
       {sel.length ? <div className="bulkbar" role="toolbar" aria-label="Selected reports"><b>{sel.length} selected</b>
@@ -511,6 +514,35 @@ function Modal() {
   return <><div className="modal-scrim" onClick={close} /><div className="modal" role="dialog" aria-modal="true">{body}</div></>;
 }
 
+const ARCHIVE_PICKS = [7, 14, 30, 60, 90];
+/** How long reports stay up before they're archived, for every staff member and student. */
+function SettingsPage() {
+  const [days, setDays] = useState(String(settings.archiveDays)), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const n = Number(days), valid = Number.isInteger(n) && n >= 1 && n <= 365, changed = valid && n !== settings.archiveDays;
+  const save = async () => {
+    if (!valid) { setErr('Enter a whole number of days from 1 to 365.'); return; }
+    setBusy(true); setErr(''); const e = await L.saveArchiveDays(n); setBusy(false);
+    if (e) { setErr(e); return; }
+    toast(`Reports now archive after ${n} ${n === 1 ? 'day' : 'days'}.`);
+  };
+  const archived = S.adminReports.filter(r => r.archived).length;
+  return (
+    <>
+      <header className="ahead"><h1>Settings</h1></header>
+      <div className="card set-card">
+        <h2>Archive reports after</h2>
+        <p className="muted m0">Keeps what students and staff see up to date. Older reports leave machine pages, the inbox tabs, What worked counts, Insights and the AI tips’ counts, and move to the <b>Archived</b> tab. Nothing is deleted. Machine status already uses only the last 3 days.</p>
+        <div className="chips" role="group" aria-label="Quick picks">{ARCHIVE_PICKS.map(d => <Chip key={d} sel={n === d} onClick={() => { setDays(String(d)); setErr(''); }}>{d} days</Chip>)}</div>
+        <label className="lbl-a" htmlFor="archive-days">Days</label>
+        <div className="set-row"><input id="archive-days" className="inp" inputMode="numeric" maxLength={3} value={days} onChange={e => { setDays(e.target.value.replace(/\D/g, '')); setErr(''); }} />
+          <Btn disabled={busy || !changed} onClick={save}>{busy ? 'Saving…' : 'Save'}</Btn></div>
+        <p className="sm muted m0">Now: {settings.archiveDays} days{settings.archiveDays === 30 ? ' (default)' : ''} · {archived} archived {archived === 1 ? 'report' : 'reports'} in the inbox.</p>
+        {err ? <p className="err m0" role="alert">{err}</p> : null}
+      </div>
+    </>
+  );
+}
+
 export function Admin() {
   const [email, setEmail] = useState(LIVE ? staffEmail() : null), [error, setError] = useState('');
   // Back from Cognito with ?code=: show "Signing you in" instead of flashing the Sign in button.
@@ -550,10 +582,11 @@ export function Admin() {
           <button type="button" className={pg === 'inbox' || pg === 'report' ? 'on' : ''} onClick={() => nav('inbox')}>{I('inbox', 18)}<span>Reports</span>{open ? <b>{open}</b> : null}</button>
           <button type="button" className={pg === 'rooms' ? 'on' : ''} onClick={() => nav('rooms')}>{I('washer', 18)}<span>Rooms and machines</span></button>
           <button type="button" className={pg === 'insights' ? 'on' : ''} onClick={() => nav('insights')}>{I('chart', 18)}<span>Insights</span></button>
+          {LIVE ? <button type="button" className={pg === 'settings' ? 'on' : ''} onClick={() => nav('settings')}>{I('timer', 18)}<span>Settings</span></button> : null}
         </nav>
         <div className="who"><span className="av">{LIVE && email ? email.slice(0, 2).toUpperCase() : 'HS'}</span><span><b>{LIVE ? email : 'Signed in as Housing staff'}</b><button type="button" className="link" onClick={() => { if (LIVE) { setEmail(null); signOut(); } else { S.admin.signedIn = false; emit(); } }}>Sign out</button></span></div>
       </aside>
-      <main className="amain">{pg === 'report' ? <ReportDetail key={UI.admin.reportId} id={UI.admin.reportId || ''} /> : pg === 'rooms' ? <RoomsAdmin /> : pg === 'insights' ? <Insights loading={loading} /> : <Inbox loading={loading} refresh={LIVE ? refresh : undefined} />}</main>
+      <main className="amain">{pg === 'report' ? <ReportDetail key={UI.admin.reportId} id={UI.admin.reportId || ''} /> : pg === 'rooms' ? <RoomsAdmin /> : pg === 'settings' ? <SettingsPage /> : pg === 'insights' ? <Insights loading={loading} /> : <Inbox loading={loading} refresh={LIVE ? refresh : undefined} />}</main>
       <Modal />
       {UI.toast ? <div className="atoast" role="status">{UI.toast.msg}</div> : null}
     </div>

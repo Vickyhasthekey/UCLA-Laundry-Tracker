@@ -66,6 +66,8 @@ export interface Machine {
   loads2w: number;
   /** Live: how many reports the What worked counts come from. */
   reportCount?: number;
+  /** /demo: this status comes from generated demo reports, not the API. */
+  demoStatus?: boolean;
   updatedAt: number;
   endsAt: number | null;
   startedAt?: number | null;
@@ -102,6 +104,8 @@ export interface Load {
   previousStatus?: Status;
   /** A push alert is scheduled on the server for this timer's end. */
   push?: boolean;
+  /** Minutes added with +9 min while the timer ran. */
+  addedMin?: number;
 }
 
 export type AdminStatus = 'New' | 'Needs a check' | 'Sent to WASH' | 'Fixed' | 'Removed';
@@ -117,13 +121,32 @@ export interface AdminReport {
   setting?: string;
   /** Why staff removed it (moderation). */
   removedReason?: string | null;
+  /** Older than the archive window (admin Settings). */
+  archived?: boolean;
   /** Generated for /demo; changes stay in this browser. */
   demo?: boolean;
 }
 
 export type Rating = 'soaking' | 'damp' | 'dry' | 'hot' | 'worked' | 'problem';
 
-export interface LoadHistoryItem { kind: Kind; machineId: string; rating: Rating; minutes: number; at: number }
+/** A finished timer from this browser. Older entries (and the seeded sample history) only have
+ *  kind, machineId, rating, minutes and at. */
+export interface LoadHistoryItem {
+  kind: Kind;
+  machineId: string;
+  /** Missing when the timer was dismissed without a rating. */
+  rating?: Rating;
+  minutes: number;
+  /** When it was rated or dismissed. */
+  at: number;
+  startedAt?: number;
+  /** When the timer finished (including added time). */
+  endedAt?: number;
+  /** Minutes added with +9 min while it ran. */
+  addedMin?: number;
+  /** The machine came from the API. */
+  live?: boolean;
+}
 
 export interface Notice { title: string; body: string; machineId?: string }
 
@@ -177,12 +200,12 @@ export interface StackItem {
   avoid?: boolean;
 }
 
-export type SheetType = 'rooms' | 'load' | 'rate' | 'cancel' | 'info' | 'getApp';
+export type SheetType = 'rooms' | 'load' | 'rate' | 'cancel' | 'info' | 'getApp' | 'location';
 export type InfoTopic = 'refund' | 'wash';
 
 export interface SheetState { type: SheetType; forHome?: boolean; loadId?: string; topic?: InfoTopic; id?: string }
 
-export type AdminPage = 'inbox' | 'report' | 'rooms' | 'insights';
+export type AdminPage = 'inbox' | 'report' | 'rooms' | 'insights' | 'settings';
 
 export interface UIState {
   surface: Surface;

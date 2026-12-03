@@ -3,6 +3,7 @@ import { S, UI, now, go, back, sheet } from '../store';
 import { Btn, I, IconBtn, Toggle } from '../components/ui';
 import { byId, clock, heatShort, mName, mmss, room, settingText } from '../lib/machines';
 import * as A from '../lib/actions';
+import { weekStats } from '../lib/weekstats';
 import { Screen } from './Screen';
 import { RateTray } from './RateTray';
 import type { Load } from '../types';
@@ -38,9 +39,8 @@ export function Timer({ loadId }: { loadId: string }) {
     <Screen pb={330} overlay={tray}>
       <div className="topbar">
         <div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{UI.surface === 'web' ? 'Back' : 'My loads'}</span></div>
-        <IconBtn icon="pin" label={`Open ${mName(m)}`} onClick={() => go('machine', { id: m.id })} />
+        <IconBtn icon="pin" label={`Where ${mName(m)} is`} onClick={() => sheet('location', { id: m.id })} />
       </div>
-      {m.live ? <p className="sm muted px24">Personal estimate · saved in this browser. It doesn’t control the machine. Turn on the alert below to hear from us even if you close this page.</p> : null}
       <div className="px24 mt16"><b className="t20">{mName(m)}</b><p className="muted m0">{settingText(L.kind, L.setting)} · {room(m.room).name}</p></div>
       <div className="bigtime" role="timer" aria-live="off">{L.done ? 'Done' : mmss(left)}</div>
       <div className="ends px24">{L.done ? <span>{m.live ? 'Timer finished. Check the machine.' : 'Grab your laundry.'}</span> : <><span>left,</span><mark>done at {clock(L.endsAt)}</mark></>}</div>
@@ -66,9 +66,8 @@ function RunCard({ l }: { l: Load }) {
 
 export function MyLoads() {
   const run = S.loads.filter(l => !l.done), done = S.loads.filter(l => l.done);
-  const week = S.history.filter(h => now() - h.at < 7 * 864e5);
-  const dry = week.filter(h => h.kind === 'dryer' && h.rating !== 'problem'), first = dry.filter(h => h.rating === 'dry').length;
-  const avg = week.length ? Math.round(week.reduce((t, h) => t + h.minutes, 0) / week.length) : 0;
+  // This week = Monday 00:00 local time to now; see lib/weekstats.ts for what each tile counts.
+  const wk = weekStats(S.history, S.loads, now(), { liveOnly: S.source === 'live' });
   return (
     <Screen dark pb={140}>
       <h1 className="title56 light">My loads</h1>
@@ -86,10 +85,11 @@ export function MyLoads() {
       <div className="px stack10">{run.length ? run.map(l => <RunCard key={l.id} l={l} />) : <div className="empty dark">Nothing running. Open a free machine in Room and tap Start, or use Start a load.</div>}</div>
       <p className="lbl">This week</p>
       <div className="px stats3">
-        <div className="stat coral"><span>Loads</span><b>{week.length}</b></div>
-        <div className="stat green"><span>Dry 1st try</span><b>{first}<small>/{dry.length}</small></b></div>
-        <div className="stat blue"><span>Avg cycle</span><b>{avg}<small>min</small></b></div>
+        <div className="stat coral"><span>Loads</span><b>{wk.loads}</b></div>
+        <div className="stat green"><span>Dry 1st try</span>{wk.dryRated ? <b>{wk.dryFirst}<small>/{wk.dryRated}</small></b> : <b aria-label="No rated dryer loads yet">–</b>}</div>
+        <div className="stat blue"><span>Avg cycle</span>{wk.avgMin != null ? <b>{wk.avgMin}<small>min</small></b> : <b aria-label="No finished loads yet">–</b>}</div>
       </div>
+      {wk.loads ? null : <p className="hint px24">No finished timers since Monday. Your loads, dryness ratings and cycle times will show here.</p>}
     </Screen>
   );
 }

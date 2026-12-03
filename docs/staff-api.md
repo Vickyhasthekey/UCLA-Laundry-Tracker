@@ -52,6 +52,11 @@ Inventory and floor plan for one room. 404 `ROOM_NOT_FOUND` if the room doesn't 
 - `verified`: false until staff confirm the machine's number, type and position in the real room.
 - Machines are sorted by `number`. Device hashes are never returned.
 
+### `GET /settings`
+`{ "archiveDays": 30 }`: staff's archive window (default 30). Reports older than this are archived: the app
+leaves them off machine pages (Recent reports, What worked) and the inbox tabs (they move to an Archived
+tab), and Insights and the AI tips' report counts ignore them. Nothing is deleted.
+
 ## Staff only
 
 Every `/admin/*` route needs `Authorization: Bearer <Cognito ID token>`. API Gateway checks the
@@ -126,6 +131,11 @@ student undid it or it was already fixed or removed. Restore (no body) undoes a 
 `NOT_REMOVED` otherwise) and returns the report to `new`. `removed` can't be set through PATCH.
 Bulk: `POST /admin/reports/bulk` with `{ "ids": [...], "action": "remove", "reason": "spam" }` or
 `{ "ids": [...], "action": "restore" }`.
+
+### `PUT /admin/settings`
+`{ "archiveDays": 1–365 }` → the saved settings. Stored as one item (`settings:staff`) in the rate-limit
+table; the Staff Lambda may only read and write that key. `GET /admin/reports?days=` accepts up to 400 so
+the inbox can show the Archived tab.
 
 ### `POST /admin/rooms`
 Add a room: `{ "hall": "Sproul Landing", "name"?: "Laundry Room" }` → 201 `{ "roomId", "hall", "name" }`.

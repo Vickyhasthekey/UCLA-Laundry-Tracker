@@ -11,6 +11,9 @@ import { API_BASE } from './transport';
 import { canonicalCode, canonicalRoom, HEDRICK_ROOM } from './hedrick-layout';
 import { isOwnReport } from './reporting-adapter';
 import { roomLayout, type RoomLayout } from './staff';
+import { demoReports, demoReportsOn } from './demo-reports';
+import { problemLabel } from './insights';
+import { loadSettings } from './settings';
 
 const STATUS: Record<MachineStatus, Status> = { working: 'working', unknown: 'unknown', caution: 'caution', unconfirmed: 'unconfirmed', under_review: 'review', out_of_order: 'out' };
 
@@ -47,6 +50,32 @@ function fromSummary(a: MachineSummary, roomId: string, prev?: Machine): Machine
 
 const STAFF: Record<string, Status> = { working: 'working', under_review: 'review', out_of_order: 'out' };
 /** A status set by staff wins over the one computed from student reports. */
+/**
+ * /demo: machines nobody has reported on get a status from their demo reports in the last 72 hours
+ * (the reporting API's window): only "worked fine" → reported working; problems → mixed reports, or
+ * problem reported when problems outnumber the rest. Real statuses and staff statuses are kept.
+ */
+export function applyDemoStatus() {
+  if (!demoReportsOn()) return;
+  const since = now() - 72 * 36e5, recent = new Map<string, { worked: number; problems: string[]; last: number }>();
+  for (const x of demoReports(S.machines.filter(m => m.live))) {
+    const at = Date.parse(x.createdAt);
+    if (x.undoneAt || at < since) continue;
+    const e = recent.get(x.machineCode) || { worked: 0, problems: [], last: 0 };
+    if (x.outcome === 'problem') e.problems.push(...x.symptoms); else e.worked++;
+    e.last = Math.max(e.last, at); recent.set(x.machineCode, e);
+  }
+  for (const m of S.machines) {
+    const e = recent.get(m.id);
+    if (!m.live || !e || m.staffStatus || (m.status !== 'unknown' && !m.demoStatus)) continue;
+    const top = e.problems.length ? problemLabel([...e.problems].sort((a, b) => e.problems.filter(p => p === b).length - e.problems.filter(p => p === a).length)[0]) : '';
+    m.status = !e.problems.length ? 'working' : e.problems.length >= 2 && e.problems.length > e.worked ? 'out' : 'caution';
+    m.backendReason = !e.problems.length ? `${e.worked} ${e.worked === 1 ? 'report' : 'reports'} say it worked in the last 3 days (demo data).` : `${top} reported ${e.problems.length === 1 ? 'once' : `${e.problems.length} times`} in the last 3 days (demo data).`;
+    m.issue = e.problems.length ? { text: top, count: e.problems.length, since: e.last } : null;
+    m.demoStatus = true;
+  }
+}
+
 function staffWins(m: Machine) { if (m.staffStatus && STAFF[m.staffStatus]) { m.status = STAFF[m.staffStatus]; m.endsAt = m.mine ? m.endsAt : null; } }
 
 /** Inventory and floor plan from the staff layout API: numbers, types, positions, WASH IDs, staff status. */
@@ -90,6 +119,8 @@ function applyDetail(m: Machine, d: MachineDetail) {
   m.issue = d.topReason ? { text: REASON_TEXT[d.topReason], count: Math.max(1, d.openReports), since: Date.parse(d.lastReportAt || d.statusUpdatedAt) || now() } : null;
   m.openReportId = d.openReportId; m.loads2w = d.samples; m.updatedAt = Date.parse(d.statusUpdatedAt) || now(); m.detailed = true;
   staffWins(m);
+  m.demoStatus = false; // the API's status applies; demo data only fills machines it calls unknown
+  if (m.status === 'unknown') applyDemoStatus();
 }
 
 function setLive(state: UIState['live']['state'], error?: string) { UI.live = { state, error, machines: S.machines.filter(m => m.live).length }; }
@@ -113,7 +144,7 @@ export async function syncLive() {
   setLive('loading'); emit();
   try {
     const previousSource = S.source;
-    const rooms = await api.rooms();
+    const [rooms] = await Promise.all([api.rooms(), loadSettings()]);
     // A room's machines and its layout load together; at most 4 requests run at once, well under
     // the API's throttle (5 per second, bursts of 10).
     const layouts = new Map<string, RoomLayout | null>();
@@ -125,6 +156,7 @@ export async function syncLive() {
     S.machines = details.flatMap(d => d.machines.map(a => fromSummary(a, d.id, prev.get(a.id))));
     S.liveRooms = details.map(d => ({ id: d.id, name: d.name, slug: d.id, live: true }));
     for (const d of details) applyLayout(d.id, layouts.get(d.id) ?? null);
+    applyDemoStatus();
     S.source = 'live';
     if (S.liveRooms.some(r => r.id === HEDRICK_ROOM)) {
       if (previousSource !== 'live' || S.viewRoom === 'map-demo-hedrick-summit') S.view = 'map';
@@ -167,6 +199,7 @@ export async function refreshRoom(roomId: string) {
     const prev = new Map(S.machines.filter(m => m.live && m.room === roomId).map(m => [m.id, m]));
     S.machines = [...S.machines.filter(m => m.room !== roomId), ...d.machines.map(a => fromSummary(a, roomId, prev.get(a.id)))];
     applyLayout(roomId, layout);
+    applyDemoStatus();
     await refreshAvailability(roomId); UI.live.error = undefined; emit();
   } catch (error) { UI.live.error = 'Could not refresh room: ' + message(error); emit(); }
 }

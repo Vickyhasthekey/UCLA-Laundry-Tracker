@@ -119,10 +119,20 @@ export function adminStatus(body) {
   return body.adminStatus;
 }
 
+/** Reports older than archiveDays are archived: out of the inbox tabs, machine pages and counts. */
+export const DEFAULT_ARCHIVE_DAYS = 30, MAX_ARCHIVE_DAYS = 365, MAX_DAYS = 400;
+export function settingsBody(body) {
+  object(body);
+  onlyKnown(body, ['archiveDays']);
+  if (!Number.isInteger(body.archiveDays) || body.archiveDays < 1 || body.archiveDays > MAX_ARCHIVE_DAYS) invalid(`archiveDays must be a whole number from 1 to ${MAX_ARCHIVE_DAYS}`);
+  return { archiveDays: body.archiveDays };
+}
+export const toSettings = item => ({ archiveDays: Number.isInteger(Number(item?.archiveDays)) && Number(item.archiveDays) >= 1 ? Number(item.archiveDays) : DEFAULT_ARCHIVE_DAYS });
+
 export function days(query) {
   const raw = query?.days;
   if (raw === undefined || raw === '') return 14;
-  if (!/^\d{1,2}$/.test(raw) || Number(raw) < 1 || Number(raw) > 30) invalid('days must be from 1 to 30');
+  if (!/^\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > MAX_DAYS) invalid(`days must be from 1 to ${MAX_DAYS}`);
   return Number(raw);
 }
 

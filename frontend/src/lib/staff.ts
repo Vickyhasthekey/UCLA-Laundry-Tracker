@@ -115,6 +115,7 @@ export const staff = {
   setReport: (id: string, adminStatus: ReportAdminStatus) => admin<StaffReport>('PATCH', `/admin/reports/${encodeURIComponent(id)}`, { adminStatus }),
   bulkMachines: (body: { codes: string[]; set?: BulkEdit; fixed?: true }) => admin<BulkResult>('POST', '/admin/machines/bulk', body),
   bulkReports: (ids: string[], adminStatus: ReportAdminStatus) => admin<BulkResult>('POST', '/admin/reports/bulk', { ids, adminStatus }),
+  saveSettings: (archiveDays: number) => admin<{ archiveDays: number }>('PUT', '/admin/settings', { archiveDays }),
   moderateReports: (ids: string[], action: 'remove' | 'restore', reason?: RemoveReason) => admin<BulkResult>('POST', '/admin/reports/bulk', action === 'remove' ? { ids, action, reason } : { ids, action }),
   addRoom: (hall: string, name?: string) => admin<{ roomId: string; hall: string; name: string }>('POST', '/admin/rooms', name ? { hall, name } : { hall }),
   editMachine: (code: string, edit: MachineEdit) => admin<LayoutMachine>('PATCH', `/admin/machines/${encodeURIComponent(code)}`, edit),
