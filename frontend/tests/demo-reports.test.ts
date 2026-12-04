@@ -159,3 +159,23 @@ describe('archive window and the 1,000 demo reports', () => {
     expect(L.feed.facts.find(f => f.id === 'old')!.archived).toBe(true);
   });
 });
+
+describe('the room Demo switch', () => {
+  it('turns demo reports on, and Hedrick machines tell the same story as their sample colors', async () => {
+    path = '/'; sessionStorage.removeItem('laundry-demo-reports');
+    const { S } = await import('../src/store'); const { demoReportsOn, demoReports } = await import('../src/lib/demo-reports'); const { applyDemoStatus } = await import('../src/lib/live');
+    const { HED } = await import('../src/data/sample');
+    expect(demoReportsOn()).toBe(false);
+    S.demoNotice = true; expect(demoReportsOn()).toBe(true);
+    const hs = Array.from({ length: 44 }, (_, i) => ({ ...S.machines[0], id: `hs-${i + 1}`, code: `hs-${i + 1}`, num: i + 1, room: 'hedrick-summit', kind: (i % 2 ? 'washer' : 'dryer') as 'washer' | 'dryer', live: true, status: 'unknown' as const, staffStatus: null }));
+    S.machines = hs; applyDemoStatus();
+    const outNum = Number(Object.entries(HED).find(([, s]) => s === 'out')![0]), freeNum = Number(Object.entries(HED).find(([, s]) => s === 'free')![0]);
+    expect(S.machines.find(m => m.num === outNum)!.status).toBe('out');
+    expect(S.machines.find(m => m.num === freeNum)!.status).toBe('working');
+    const recent = (n: number) => demoReports(S.machines).filter(x => x.machineCode === `hs-${n}` && Date.now() - Date.parse(x.createdAt) < 72 * 36e5 && !x.undoneAt);
+    expect(recent(outNum).filter(x => x.outcome === 'problem').length).toBeGreaterThanOrEqual(2);
+    expect(recent(freeNum).every(x => x.outcome === 'worked_fine')).toBe(true);
+    expect(demoReports(S.machines)).toHaveLength(1000);
+    S.demoNotice = false;
+  });
+});

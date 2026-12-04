@@ -31,13 +31,13 @@ export function ReportForm({ id }: { id: string }) {
     <h1 className="title48">Report<br />{mName(m)}</h1>
     <div className="chips px" role="group" aria-label="Report outcome">{(['problem', 'worked_fine'] as const).map(value => <button type="button" key={value} className={'chip' + (outcome === value ? ' sel' : '')} aria-pressed={outcome === value} disabled={sending} onClick={() => { setOutcome(value); setChoice(null); setProblems([]); setError(''); }}>{value === 'problem' ? 'Had a problem' : 'Worked fine'}</button>)}</div>
     <h3 className="h3 px24 mt24">{outcome === 'problem' ? 'What’s wrong?' : 'Which setting did you use?'}</h3>
-    <p className="sm muted px24">{outcome === 'problem' ? 'Select all that apply. These issues are sent together as one report.' : 'Choose one setting.'}</p>
+    <p className="sm muted px24">{outcome === 'problem' ? 'Select all that apply.' : 'Pick one.'}</p>
     <div className="px stack8" role={outcome === 'problem' ? 'group' : 'radiogroup'} aria-label={outcome === 'problem' ? 'What’s wrong' : 'Setting used'}>{options.map(([value, label]) => {
       const selected = outcome === 'problem' ? problems.includes(value) : choice === value;
       return <button type="button" key={value} role={outcome === 'problem' ? 'checkbox' : 'radio'} aria-checked={selected} disabled={sending} className={'opt' + (selected ? ' sel' : '')} onClick={() => outcome === 'problem' ? setProblems(previous => previous.includes(value) ? previous.filter(item => item !== value) : [...previous, value]) : setChoice(value)}><span className="radio" style={outcome === 'problem' ? { borderRadius: 6 } : undefined}>{selected ? I('check', 13) : null}</span><b>{label}</b></button>;
     })}</div>
     {error ? <p role="alert" className="px24 mt16" style={{ color: '#9d2717' }}>{error}</p> : null}
     <div className="px mt24"><Btn full icon="send" disabled={!hasSelection || sending} onClick={send}>{sending ? 'Sending…' : hasSelection ? 'Send report' : outcome === 'problem' ? 'Pick at least one issue' : 'Pick a setting'}</Btn></div>
-    <p className="sm muted px24 mt12">Shared anonymously. Only this browser can undo your report. No names or free-text details needed.</p>
+    <p className="sm muted px24 mt12">Anonymous · Undo anytime from this browser.</p>
   </Screen>;
 }

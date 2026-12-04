@@ -278,3 +278,18 @@ export function togglePush(load: Load) {
   if (state === 'denied') { toast('Notifications are blocked for this site. Allow them in your browser settings to get alerts.'); return; }
   void armPush(load);
 }
+
+/** One switch on live timers: the in-page reminder, plus an alert when the page is closed where this
+ *  browser supports it (lib/push.ts). Off turns both off. */
+export function toggleAlerts(load: Load) {
+  if (load.ping || load.push) {
+    load.ping = false;
+    if (load.push) { load.push = false; S.pushTimers = false; void P.unschedule(load.id).catch(() => {}); }
+    persistState(); emit(); return;
+  }
+  load.ping = true; persistState(); emit();
+  const state = P.pushState();
+  if (state === 'ready') void armPush(load); // asks permission once, then says when we'll alert
+  else if (state === 'install') toast('Reminder on. On iPhone, add Laundry to your Home Screen to get alerts when the page is closed.');
+  else toast('Reminder on while this page is open.');
+}

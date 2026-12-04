@@ -13,7 +13,7 @@ export function MinutesField({ id, kind, minutes, setMinutes, extra = 0 }: { id:
         <span className="tip-field"><input id={id} type="number" inputMode="numeric" min={1} max={180} value={minutes} onChange={e => setMinutes(e.target.value)} /><em>min</em></span>
         <IconBtn icon="plus" label="5 minutes more" onClick={() => setMinutes(String(Math.min(180, n + 5)))} />
       </div>
-      <p className="sm muted m0">{total === null ? 'Enter 1 to 180 minutes.' : extra ? `Use the time shown on the machine. The ${extra} extra minutes are added, so the timer runs ${total} min.` : 'Use the time shown on the machine.'}</p>
+      {total === null ? <p className="sm m0 err" role="alert">Enter 1 to 180 minutes.</p> : null}
     </div>
   );
 }

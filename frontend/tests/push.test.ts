@@ -79,3 +79,32 @@ describe('timer alerts', () => {
     expect(calls('DELETE')).toHaveLength(1); expect(load.push).toBe(false);
   });
 });
+
+describe('one alert switch', () => {
+  it('turns on the reminder and the closed-page alert together, and off together', async () => {
+    fakeBrowser();
+    const { A, load } = await liveTimer();
+    load.ping = false; load.push = false;
+    A.toggleAlerts(load); await flush(); await flush();
+    expect(load.ping).toBe(true); expect(load.push).toBe(true); expect(calls('PUT')).toHaveLength(1);
+    A.toggleAlerts(load); await flush();
+    expect(load.ping).toBe(false); expect(load.push).toBe(false); expect(calls('DELETE')).toHaveLength(1);
+  });
+});
+
+describe('busy server', () => {
+  it('retries a read that API Gateway throttled, but not the app’s own 429s or writes', async () => {
+    vi.useFakeTimers();
+    const { call } = await import('../src/lib/transport');
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Too Many Requests' }), { status: 429 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ rooms: [] }), { status: 200 }));
+    const p = call('GET', '/rooms'); await vi.runAllTimersAsync();
+    expect(await p).toEqual({ rooms: [] }); expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockReset(); fetchMock.mockResolvedValue(new Response(JSON.stringify({ message: 'AI request limit reached. Please try again later.' }), { status: 429 }));
+    await expect(call('GET', '/x')).rejects.toThrow('AI request limit reached'); expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockReset(); fetchMock.mockResolvedValue(new Response(JSON.stringify({ message: 'Too Many Requests' }), { status: 429 }));
+    await expect(call('POST', '/machines/x/reports', {})).rejects.toThrow('The server is busy'); expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});

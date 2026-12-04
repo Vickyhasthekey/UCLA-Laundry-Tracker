@@ -156,11 +156,13 @@ window, so `/demo` keeps all 1,000 reports.
 
 ## Demo data for presentations
 
-Opening the site at `/demo` mixes 1,000 generated reports (last 30 days, every live machine) into
+Turning on the **Demo** switch in Hedrick Summit's room header, or opening the site at `/demo`, mixes 1,000 generated reports (last 30 days, every live machine) into
 what the API returns, in that browser tab only: Best setting cards, recent reports, the admin inbox
 and Insights. They stay on for the tab (e.g. `/admin` after `/demo`) with a "Demo data · Turn off"
 banner. Nothing is sent to the server; staff actions on demo reports change only that browser
 (`frontend/src/lib/demo-reports.ts`). The same reports appear on every load.
 Machines the API calls unknown also get a status from their demo reports in the last 3 days
 (reported working, mixed reports, or problem reported, marked "demo data"), so the room map and counts
-are filled; real and staff statuses are kept.
+are filled; real and staff statuses are kept. With the Demo switch on, Hedrick's demo reports follow
+the switch's sample colors (a machine shown broken gets recent problem reports), so the map, status lines
+and cards agree.

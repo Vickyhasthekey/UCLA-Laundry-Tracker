@@ -5,12 +5,12 @@
 //   /admin          staff site (local preview)
 //   /demo           the demo page: demo bar, phone frame and guide, with tabs
 //                   #app (default) student app, #web the QR website, #admin staff site
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { S, UI, emit, now, resetAll, banner, useStore, toast } from './store';
 import { I } from './components/ui';
 import { allRooms, byCode, clock, mName, room } from './lib/machines';
 import { apiEnabled } from './lib/api';
-import { syncLive } from './lib/live';
+import { inBatches, refreshMachine, syncLive } from './lib/live';
 import { DEMO_REPORTS, demoReportsOn, turnOffDemoReports } from './lib/demo-reports';
 import * as A from './lib/actions';
 import { AppPhone, WebPhone } from './student/Phones';
@@ -65,9 +65,9 @@ function route() {
 const PATH = location.pathname.replace(/\/+$/, '');
 const DEMO = PATH === '/demo', ADMIN = PATH === '/admin';
 const SOLO = !DEMO;
-const DEMO_DATA = apiEnabled && demoReportsOn();
 /** Shown wherever the generated demo reports are mixed in (outside /demo itself). */
-const DemoDataNote = () => DEMO_DATA && !DEMO ? <p className="demo-data-note" role="note"><b>Demo data</b> {DEMO_REPORTS.toLocaleString()} generated reports are mixed in, in this browser only. <button type="button" className="link" onClick={() => { turnOffDemoReports(); location.reload(); }}>Turn off</button></p> : null;
+// The room's Demo switch is its own label (and off switch), so the banner is only for tabs that opened /demo.
+const DemoDataNote = () => apiEnabled && demoReportsOn() && !S.demoNotice && !DEMO ? <p className="demo-data-note" role="note"><b>Demo data</b> {DEMO_REPORTS.toLocaleString()} generated reports are mixed in, in this browser only. <button type="button" className="link" onClick={() => { turnOffDemoReports(); if (S.demoNotice) A.toggleDemoNotice(); location.reload(); }}>Turn off</button></p> : null;
 
 initAppearance();
 
@@ -110,6 +110,15 @@ export default function App() {
     return () => { window.removeEventListener('hashchange', route); window.removeEventListener('resize', fit); clearInterval(timer); };
   }, []);
   useLayoutEffect(fit);
+  // The room's Demo switch turns the demo reports on or off: reload rooms and any open machine.
+  const demoSwitch = !!S.demoNotice, lastSwitch = useRef(demoSwitch);
+  useEffect(() => {
+    // Only when the switch actually changes (not on first render, nor React's second dev run).
+    if (lastSwitch.current === demoSwitch) return;
+    lastSwitch.current = demoSwitch;
+    if (!apiEnabled) return;
+    void syncLive().then(() => inBatches(S.machines.filter(m => m.live && m.detailed), 2, m => refreshMachine(m.id)));
+  }, [demoSwitch]);
 
   const sf = UI.surface, running = S.loads.filter(l => !l.done).length;
   if (apiEnabled && UI.live.state !== 'ok') {
@@ -124,7 +133,7 @@ export default function App() {
   return (
     <>
       <header className="pbar">
-        <div className="pb-brand"><span className="app-i">{I('washer', 16)}</span><b>UCLA Laundry Tracker</b><em>{apiEnabled ? (DEMO_DATA ? `Live reporting · +${DEMO_REPORTS.toLocaleString()} demo reports` : 'Live reporting · demo inventory') : 'Prototype'}</em></div>
+        <div className="pb-brand"><span className="app-i">{I('washer', 16)}</span><b>UCLA Laundry Tracker</b><em>{apiEnabled ? (demoReportsOn() ? `Live reporting · +${DEMO_REPORTS.toLocaleString()} demo reports` : 'Live reporting · demo inventory') : 'Prototype'}</em></div>
         <nav className="pb-tabs" aria-label="Prototype views">{views.map(([k, ic, l]) => (
           <a key={k} href={'#' + k} aria-label={l} className={sf === k ? 'on' : ''} aria-current={sf === k ? 'page' : undefined}>{I(ic, 16)}<span>{l}</span></a>))}
         </nav>

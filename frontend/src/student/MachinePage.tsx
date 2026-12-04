@@ -42,8 +42,7 @@ function Dial({ kind, set, onSet, onStart, disabled, personal }: { kind: Kind; s
         <button type="button" className="dial-start" onClick={onStart} disabled={disabled}><b>{disabled ? 'Preview' : personal ? 'Start timer' : 'Start'}</b><span>{shortSetting(kind, set)}</span></button>
         {opts.map(([k, l], i) => <button type="button" key={k} className={'dial-opt p' + i + (set.heat === k ? ' sel' : '')} aria-pressed={set.heat === k ? 'true' : 'false'} onClick={() => onSet({ ...set, heat: k })}>{l}</button>)}
       </div>
-      {kind === 'dryer' ? <div className="extras" role="group" aria-label={kind === 'dryer' ? 'Extra time' : 'Rinse'}>{EXTRAS[kind].map(([v, l]) => <Chip key={v} sel={set.extra === v} onClick={() => onSet({ ...set, extra: v })}>{l}</Chip>)}</div> : null}
-      <p className="hint-c">{personal ? 'Start the machine yourself, then tap Start timer. This does not operate the machine.' : 'Turn the dial or tap a setting, then tap Start'}</p>
+      {kind === 'dryer' ? <div className="extras" role="group" aria-label="Extra time">{EXTRAS[kind].map(([v, l]) => <Chip key={v} sel={set.extra === v} onClick={() => onSet({ ...set, extra: v })}>{l}</Chip>)}</div> : null}
     </div>
   );
 }
@@ -93,7 +92,6 @@ export function MachinePage({ id, web }: { id: string; web?: boolean }) {
   const bestSec = (
     <section className="sec" key="best">
       <div className="sec-head"><h3>{live ? 'Choose a setting' : 'Best setting:'}</h3>{live ? null : <span className="sm muted">{`${total} reports`}</span>}</div>
-      <p className="sm muted px8">{live ? 'Check the clothing care label first. Clothes tips (AI) can help.' : 'Most loads'}</p>
       {live ? null : <HandNote main={live ? 'Choose with care' : main} circ={live ? 'Check clothing labels' : circ} note={live ? 'Use Clothes tips for AI guidance; check the care label first' : best.d ? `worked ${best.n} of ${best.d} times` : 'few reports yet'} />}
       <div className="px8"><SettingCard m={m} set={set} onSet={startable ? setSet : undefined} /></div>
       {warning && startable ? <p className="warnline" role="note">{warning}</p> : null}

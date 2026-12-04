@@ -34,6 +34,15 @@ export function workedBySetting(reports: Report[]): SettingStat[] {
   for (const r of reports) { const s = r.outcome === 'worked_fine' && r.setting ? heat[r.setting] : undefined; if (s) n.set(s, (n.get(s) || 0) + 1); }
   return [...n].map(([setting, c]) => ({ setting, worked: c, loads: c, extraMin: null }));
 }
+/** The room list changes rarely; reuse it for 30 s so loading each room doesn't fetch it again. */
+let roomList: { at: number; p: ReturnType<typeof reporting.rooms> } | null = null;
+function roomsOnce() {
+  if (!roomList || Date.now() - roomList.at > 30e3) {
+    const p = reporting.rooms(); roomList = { at: Date.now(), p };
+    p.catch(() => { if (roomList?.p === p) roomList = null; });
+  }
+  return roomList.p;
+}
 const unavailable = <T,>(): Promise<T> => Promise.reject(new ApiError(501, 'This feature is a preview and is not connected yet.'));
 const kinds = new Map<string, Machine['type']>();
 async function detail(code: string): Promise<MachineDetail> {
@@ -52,12 +61,14 @@ async function detail(code: string): Promise<MachineDetail> {
 
 export const reportingAdapter = {
   async rooms(): Promise<RoomSummary[]> {
-    const result = await reporting.rooms();
+    // Always fresh (a room staff just added shows up); room() below reuses this answer.
+    const p = reporting.rooms(); roomList = { at: Date.now(), p };
+    const result = await p;
     const rooms = result.rooms;
     return rooms.sort((a,b) => Number(b.roomId === HEDRICK_ROOM) - Number(a.roomId === HEDRICK_ROOM)).map(room => ({ id: room.roomId, name: room.roomId === HEDRICK_ROOM ? room.hall : `${room.hall} · ${room.name}`, washers: { total: 0, working: 0, free: 0 }, dryers: { total: 0, working: 0, free: 0 } }));
   },
   async room(id: string): Promise<RoomDetail> {
-    const [result, rooms] = await Promise.all([reporting.machines(id), reporting.rooms()]);
+    const [result, rooms] = await Promise.all([reporting.machines(id), roomsOnce()]);
     for (const machine of result.machines) kinds.set(machine.code, machine.type);
     const room = rooms.rooms.find(room => room.roomId === id);
     const counts = (type: Machine['type']) => ({ total: result.machines.filter(machine => machine.type === type).length, working: result.machines.filter(machine => machine.type === type && machine.status === 'works').length, free: 0 });

@@ -11,7 +11,7 @@ import { API_BASE } from './transport';
 import { canonicalCode, canonicalRoom, HEDRICK_ROOM } from './hedrick-layout';
 import { isOwnReport } from './reporting-adapter';
 import { roomLayout, type RoomLayout } from './staff';
-import { demoReports, demoReportsOn } from './demo-reports';
+import { demoReports, demoReportsOn, demoWant } from './demo-reports';
 import { problemLabel } from './insights';
 import { loadSettings } from './settings';
 
@@ -69,7 +69,8 @@ export function applyDemoStatus() {
     const e = recent.get(m.id);
     if (!m.live || !e || m.staffStatus || (m.status !== 'unknown' && !m.demoStatus)) continue;
     const top = e.problems.length ? problemLabel([...e.problems].sort((a, b) => e.problems.filter(p => p === b).length - e.problems.filter(p => p === a).length)[0]) : '';
-    m.status = !e.problems.length ? 'working' : e.problems.length >= 2 && e.problems.length > e.worked ? 'out' : 'caution';
+    const want = S.demoNotice ? demoWant(m) : undefined;
+    m.status = want ?? (!e.problems.length ? 'working' : e.problems.length >= 2 && e.problems.length > e.worked ? 'out' : 'caution');
     m.backendReason = !e.problems.length ? `${e.worked} ${e.worked === 1 ? 'report' : 'reports'} say it worked in the last 3 days (demo data).` : `${top} reported ${e.problems.length === 1 ? 'once' : `${e.problems.length} times`} in the last 3 days (demo data).`;
     m.issue = e.problems.length ? { text: top, count: e.problems.length, since: e.last } : null;
     m.demoStatus = true;

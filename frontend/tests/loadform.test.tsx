@@ -84,9 +84,10 @@ describe('AI result source line', () => {
     const w = S.machines.find(m => m.kind === 'washer')!;
     const withData = { ...w, live: true, rows: w.rows.map(r => r.heat === 'cold' ? { ...r, n: 4, d: 5 } : r) };
     const html = renderToStaticMarkup(createElement(SuggestionDetails, { m: withData, res }));
-    expect(html).toContain('working fine 4 times on'); expect(html).not.toMatch(/\d+ of \d+ times/); expect(html).not.toContain('no machine-specific');
+    expect(html).toContain('worked fine 4 times here'); expect(html).not.toMatch(/\d+ of \d+ times/); expect(html).not.toContain('no machine-specific');
     const none = { ...w, live: true, rows: w.rows.map(r => ({ ...r, n: 0, d: 0 })) };
-    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m: none, res }))).toContain('no student reports for');
+    const quiet = renderToStaticMarkup(createElement(SuggestionDetails, { m: none, res }));
+    expect(quiet).not.toContain('hand-note'); expect(quiet).toContain('AI suggestion · Follow the care label first');
   });
 });
 
@@ -126,12 +127,12 @@ describe('live AI requests', () => {
     const { S, m } = await live(); const A = await import('../src/lib/actions'), { Helper, SuggestionDetails } = await import('../src/student/Tips');
     S.machines = [...S.machines.filter(x => x.id !== m.id), m];
     A.rememberAiLeft(8);
-    expect(renderToStaticMarkup(createElement(Helper, { id: m.id }))).toContain('8 AI tips left today.');
+    expect(renderToStaticMarkup(createElement(Helper, { id: m.id }))).toContain('8 tips left today');
     S.aiLeft = { n: 3, day: 'Mon Jan 01 2001' };
     expect(renderToStaticMarkup(createElement(Helper, { id: m.id }))).not.toContain('left today');
     const res = { ai: true, set: { heat: 'cold' as const, extra: 0 }, why: 'x', faster: null, steps: [], hang: null };
-    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m, res: { ...res, left: 1 } }))).toContain('1 AI tip left today.');
-    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m, res: { ...res, cached: true, left: 1 } }))).toContain('no AI tip used');
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m, res: { ...res, left: 1 } }))).toContain('1 tip left today');
+    expect(renderToStaticMarkup(createElement(SuggestionDetails, { m, res: { ...res, cached: true, left: 1 } }))).toContain('Repeat answer, no tip used');
   });
   it('pre-fills the timer with the cycle time staff set, until the student uses their own', async () => {
     const { S, m } = await live(); const { SuggestionDetails } = await import('../src/student/Tips');

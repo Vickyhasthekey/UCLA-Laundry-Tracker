@@ -8,7 +8,6 @@ import { MinutesField } from '../components/MinutesField';
 import { tips, type Tips } from '../lib/tips';
 import { CARE, CLOTHES, COLORS, DELICATE, MAX_NOTE, SIZES, SWEATER, canAsk, emptyForm, summary, toRequest, type LoadForm } from '../lib/loadform';
 import * as A from '../lib/actions';
-import { HEAT_LABEL } from '../data/sample';
 import { Screen } from './Screen';
 import type { Machine } from '../types';
 
@@ -56,7 +55,7 @@ export function Helper({ id }: { id: string }) {
       <h2 className="lf-h px24"><label htmlFor="lf-text">Anything else?</label></h2>
       <div className="inputbox lf-input"><textarea id="lf-text" rows={2} maxLength={MAX_NOTE} placeholder="e.g. white shirt with a coffee stain" value={f.text} onChange={e => set({ text: e.target.value })} /></div>
       <div className="px mt16"><div className="trow grey"><span className="tcol"><b>Avoid shrinking</b><em>Prefer lower temperatures when suitable</em></span><Toggle on={f.avoid} label="Avoid shrinking" onClick={() => set({ avoid: !f.avoid })} /></div></div>
-      {m.live ? <p className="sm muted px24 mt16">Details go to Amazon Bedrock for AI guidance. Don’t include personal information.{left !== null ? ` ${left === 0 ? 'No AI tips left today on this phone; repeat questions with only tags still work.' : `${left} AI ${left === 1 ? 'tip' : 'tips'} left today.`}` : ''}</p> : null}
+      {m.live ? <p className="sm muted px24 mt16">{['Sent to Amazon Bedrock', 'Leave out personal info', left === null ? '' : left === 0 ? 'No AI tips left today (repeat tag-only questions still work)' : `${left} ${left === 1 ? 'tip' : 'tips'} left today`].filter(Boolean).join(' · ')}</p> : null}
     </Screen>
   );
 }
@@ -71,11 +70,10 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
     return () => { off = true; };
   }, [id, clothes, text, avoid]);
   if (!m) return null;
-  const summary = [...clothes, text].filter(Boolean).join(' · ') + (avoid ? ' · avoid shrinking' : '');
   const head = (
     <>
       <div className="topbar"><div className="tb-l"><IconBtn icon="chevron-left" label="Back" onClick={back} /><span className="muted">{mName(m)}</span></div></div>
-      <p className="sm muted px24 mt16">{summary}</p><h1 className="title44">{m.live ? 'Suggested care' : 'Best setting'}<br />for this load</h1>
+      <h1 className="title44 mt16">{m.live ? 'Suggested care' : 'Best setting'}<br />for this load</h1>
     </>
   );
   if (error) return <Screen>{head}<p role="alert" className="px24">{error}</p><div className="px mt16"><Btn onClick={back}>Back to clothes details</Btn></div></Screen>;
@@ -83,16 +81,9 @@ export function Suggest({ id, clothes = EMPTY_CLOTHES, text = '', avoid = false 
   return <Screen pb={40}>{head}<SuggestionDetails m={m} res={res} /></Screen>;
 }
 
-/** Where a live suggestion comes from, with this machine's student reports for that setting when there are any. */
-function liveSource(m: Machine, res: Tips, row: ReturnType<typeof rowFor>) {
-  return liveSourceText(m, res, row) + (res.cached ? ' Same answer as an earlier question; no AI tip used.' : typeof res.left === 'number' ? ` ${res.left} AI ${res.left === 1 ? 'tip' : 'tips'} left today.` : '');
-}
-function liveSourceText(m: Machine, res: Tips, row: ReturnType<typeof rowFor>) {
-  if (res.airDry) return 'AI suggestion from Amazon Bedrock.';
-  const setting = HEAT_LABEL[res.set.heat];
-  return row && row.d
-    ? `AI suggestion from Amazon Bedrock · students reported ${setting} working fine ${row.n} ${row.n === 1 ? 'time' : 'times'} on ${mName(m)}.`
-    : `AI suggestion from Amazon Bedrock · no student reports for ${setting} on ${mName(m)} yet.`;
+/** One short footer: where it came from, the care-label reminder, and AI tips left today. */
+function liveSource(res: Tips) {
+  return ['AI suggestion', 'Follow the care label first', res.cached ? 'Repeat answer, no tip used' : typeof res.left === 'number' ? `${res.left} ${res.left === 1 ? 'tip' : 'tips'} left today` : ''].filter(Boolean).join(' · ');
 }
 
 export function SuggestionDetails({ m, res }: { m: Machine; res: Tips }) {
@@ -103,13 +94,12 @@ export function SuggestionDetails({ m, res }: { m: Machine; res: Tips }) {
   const total = Number.isInteger(base) && base >= 1 && base <= 180 ? base + extra : null;
   return (
     <>
-      <div className="px mt12"><HandNote main={res.airDry ? 'Skip this machine' : main} circ={res.airDry ? 'Special care needed' : circ} note={res.airDry ? 'Suggested care for your load' : row && row.d ? (m.live ? `worked fine ${row.n} ${row.n === 1 ? 'time' : 'times'} here` : `worked ${row.n} of ${row.d} times here`) : m.live ? 'Suggested care for your load' : 'few reports yet'} /></div>
+      <div className="px mt12"><HandNote main={res.airDry ? 'Skip this machine' : main} circ={res.airDry ? 'Special care needed' : circ} note={res.airDry ? '' : row && row.d ? (m.live ? `worked fine ${row.n} ${row.n === 1 ? 'time' : 'times'} here` : `worked ${row.n} of ${row.d} times here`) : m.live ? '' : 'few reports yet'} /></div>
       <p className="body px24">{res.why}</p>
       {res.faster ? <div className="px"><div className="card fast"><span><em>Faster</em><b>{settingText(m.kind, res.faster)}</b></span><span className="fr"><b>{fr && fr.d ? `${fr.n}/${fr.d}` : ''}</b><em className="coral-t">{res.faster.caveat}</em></span></div></div> : null}
       {res.steps.length ? <><h3 className="h3 px24 mt24">Before you start</h3><ol className="steps">{res.steps.map(s => <li key={s}>{s}</li>)}</ol></> : null}
       {res.hang ? <div className="px mt16"><div className="card blue hang"><b>{m.live ? 'Separate care' : 'Hang to dry'}</b><span>{res.hang}</span></div></div> : null}
-      {m.live ? <p className="sm muted px24">Reminder: follow the clothing care label and machine instructions.</p> : null}
-      <p className="src px24">{I('sparkles', 14)}<span>{m.live ? liveSource(m, res, row) : res.ai ? `AI tips · setting from student reports on ${mName(m)}` : `Tips from student reports on ${mName(m)}`}</span></p>
+      <p className="src px24">{I('sparkles', 14)}<span>{m.live ? liveSource(res) : res.ai ? `AI tips · setting from student reports on ${mName(m)}` : `Tips from student reports on ${mName(m)}`}</span></p>
       {warning ? <p className="warnline" role="note">{warning}</p> : null}
       {startable && m.live ? <MinutesField id="tip-min" kind={m.kind} minutes={minutes} setMinutes={setMinutes} extra={extra} /> : null}
       <div className="px stack10 mt16">

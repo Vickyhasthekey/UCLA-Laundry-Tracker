@@ -4,18 +4,28 @@
 import type { Report } from './reporting-api';
 import type { StaffReport } from './staff';
 import { settings } from './settings';
+import { S } from '../store';
+import { HED } from '../data/sample';
+import type { Status } from '../types';
 
 export const DEMO_REPORTS = 1000;
 const KEY = 'laundry-demo-reports', DAY = 864e5;
 
-/** On for /demo, and for the rest of this tab's session after visiting /demo. */
+/** On with the room's Demo switch (S.demoNotice), on /demo, and for the rest of a tab that opened /demo. */
 export function demoReportsOn(): boolean {
+  if (S.demoNotice) return true;
   try {
     if (location.pathname.replace(/\/+$/, '') === '/demo') { sessionStorage.setItem(KEY, '1'); return true; }
     return sessionStorage.getItem(KEY) === '1';
   } catch { return false; }
 }
 export function turnOffDemoReports() { try { sessionStorage.removeItem(KEY); } catch { /* private mode */ } }
+
+/** The status Hedrick's sample colors show for a machine number (the Demo switch's overlay), as a report status. */
+export type DemoWant = 'working' | 'caution' | 'out';
+const WANT: Partial<Record<Status, DemoWant>> = { free: 'working', working: 'working', inuse: 'working', caution: 'caution', review: 'caution', unconfirmed: 'caution', out: 'out' };
+export const demoWant = (m: { room: string; num?: number }): DemoWant | undefined =>
+  m.room === 'hedrick-summit' && m.num && HED[m.num] ? WANT[HED[m.num]] : undefined;
 
 const SETTINGS = { dryer: [['medium_heat', 45], ['low_heat', 30], ['high_heat', 20], ['no_heat', 5]], washer: [['cold', 45], ['warm', 30], ['hot', 15], ['delicate', 10]] } as const;
 const SYMPTOMS = { dryer: ['no_heat', 'clothes_still_wet', 'wont_start', 'unusual_noise', 'overheating'], washer: ['wont_drain', 'wont_start', 'clothes_still_dirty', 'leaking', 'unusual_noise'] } as const;
@@ -36,11 +46,11 @@ export const demoEdits = new Map<string, Partial<Pick<StaffReport, 'adminStatus'
 export const editDemo = (id: string, e: Partial<Pick<StaffReport, 'adminStatus' | 'resolvedBy' | 'undoneAt' | 'fixedAt' | 'removedReason'>>) => demoEdits.set(id, { ...demoEdits.get(id), ...e });
 
 /** 1,000 reports over the last 30 days across these machines; a few machines are "lemons". */
-export function demoReports(machines: { id: string; kind: 'washer' | 'dryer'; room: string }[], now = Date.now()): DemoReport[] {
+export function demoReports(machines: { id: string; kind: 'washer' | 'dryer'; room: string; num?: number }[], now = Date.now()): DemoReport[] {
   if (!machines.length) return [];
   // All 1,000 fall inside the archive window (up to 30 days), so none are archived.
   const span = Math.max(1, Math.min(30, settings.archiveDays)), today = new Date(now); today.setHours(0, 0, 0, 0);
-  const key = today.getTime() + ':' + span + ':' + machines.map(m => m.id).sort().join(',');
+  const key = today.getTime() + ':' + span + ':' + machines.map(m => m.id + (demoWant(m) || '')).sort().join(',');
   if (cache?.key !== key) {
     // Each machine has its own seeded generator, so a report id always means the same report,
     // whatever order or set of machines the app has loaded.
@@ -62,6 +72,17 @@ export function demoReports(machines: { id: string; kind: 'washer' | 'dryer'; ro
         out.push({ demo: true, id: `demo-${m.id}-${k}`, machineCode: m.id, roomId: m.room, outcome: problem ? 'problem' : 'worked_fine',
           symptoms: problem ? [sym[Math.floor(r() * sym.length)]] : [], setting: problem ? null : weighted(r, SETTINGS[m.kind]),
           createdAt: new Date(at).toISOString(), undoneAt: fixAt, resolvedBy: fixed ? 'staff' : null, adminStatus: status, fixedAt: fixAt });
+      }
+      // Hedrick's sample colors: make the last 3 days tell the same story as the machine's color.
+      const want = demoWant(m), mine = out.filter(x => x.machineCode === m.id);
+      if (want && mine.length) {
+        const recent = mine.filter(x => now - Date.parse(x.createdAt) < 72 * 36e5);
+        for (const x of recent) Object.assign(x, { outcome: 'worked_fine', symptoms: [], setting: weighted(r, SETTINGS[m.kind]), undoneAt: null, resolvedBy: null, adminStatus: 'new', fixedAt: null });
+        const fresh = [...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, want === 'out' ? 3 : want === 'caution' ? 1 : 0);
+        fresh.forEach((x, n) => { const sym = SYMPTOMS[m.kind];
+          Object.assign(x, { outcome: 'problem', symptoms: [sym[(n + m.id.length) % sym.length]], setting: null, undoneAt: null, resolvedBy: null, adminStatus: n ? 'needs_check' : 'new', fixedAt: null,
+            createdAt: new Date(now - (2 + n * 7 + r() * 5) * 36e5).toISOString() }); });
+        if (want === 'out') recent.filter(x => !fresh.includes(x)).slice(0, Math.max(0, recent.length - 2)).forEach(x => Object.assign(x, { createdAt: new Date(now - (80 + r() * 200) * 36e5).toISOString() }));
       }
     });
     cache = { key, reports: out };

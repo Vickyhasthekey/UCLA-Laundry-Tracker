@@ -8,14 +8,14 @@ import type { Heat, Kind, Machine, Setting } from '../types';
 /** Handwritten "best setting" note with a circled phrase and a heart. */
 export function HandNote({ main, circ, note }: { main: string; circ: string; note: string }) {
   return (
-    <div className="hand" aria-label={`${main}, ${circ}. ${note}`}>
+    <div className="hand" aria-label={`${main}, ${circ}.${note ? ' ' + note : ''}`}>
       <div className="hand-line"><span>{main}</span>
         <span className="circ">{circ}
           <svg viewBox="0 0 100 40" preserveAspectRatio="none"><ellipse cx="50" cy="20" rx="48" ry="17" transform="rotate(-2 50 20)" /></svg>
           <svg className="heart" viewBox="0 0 18 16"><path d="M9 15C2 10 1 5 4 3c2-1.5 4.5 0 5 2 .5-2 3-3.5 5-2 3 2 2 7-5 12z" /></svg>
         </span>
       </div>
-      <div className="hand-note"><svg className="arrow" viewBox="0 0 40 30"><path d="M3 26c13 2 25-5 31-20" /><path d="M26 7l8-2 1 8" /></svg><span>{note}</span></div>
+      {note ? <div className="hand-note"><svg className="arrow" viewBox="0 0 40 30"><path d="M3 26c13 2 25-5 31-20" /><path d="M26 7l8-2 1 8" /></svg><span>{note}</span></div> : null}
     </div>
   );
 }
